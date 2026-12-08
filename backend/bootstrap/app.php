@@ -2,9 +2,11 @@
 
 use App\Http\Middleware\ForceJsonResponse;
 use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Middleware\EnsurePasswordResetNotRequired;
 use App\Http\Middleware\SetLocale;
 use App\Providers\AuthServiceProvider;
 use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -26,6 +28,7 @@ if (class_exists(PermissionServiceProvider::class)) {
 return Application::configure(basePath: dirname(__DIR__))
     ->withProviders($providers)
     ->withRouting(
+        web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
@@ -38,9 +41,11 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'account.active' => EnsureAccountIsActive::class,
+            'password.reset.completed' => EnsurePasswordResetNotRequired::class,
         ]);
 
         $middleware->appendToPriorityList(Authenticate::class, SetLocale::class);
+        $middleware->prependToPriorityList(Authorize::class, EnsurePasswordResetNotRequired::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
