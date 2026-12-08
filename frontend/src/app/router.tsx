@@ -240,7 +240,9 @@ function LocaleRouteGate() {
 
   useEffect(() => {
     if (expiredRedirectTo !== null && /^\/(?:en|fr)\/login(?:\/|\?|$)/.test(location.pathname)) {
-      resetSessionExpiryState();
+      if (typeof resetSessionExpiryState === 'function') {
+        resetSessionExpiryState();
+      }
       setExpiredRedirectTo(null);
     }
   }, [expiredRedirectTo, location.pathname]);
@@ -248,7 +250,9 @@ function LocaleRouteGate() {
   const handleProceedToLogin = useCallback(() => {
     const targetLocale = activeLocale ?? 'en';
     const targetPath = buildAuthPath(targetLocale, 'login', expiredRedirectTo);
-    resetSessionExpiryState();
+    if (typeof resetSessionExpiryState === 'function') {
+      resetSessionExpiryState();
+    }
     setExpiredRedirectTo(null);
     queryClient.clear();
     navigate(targetPath, { replace: true });
