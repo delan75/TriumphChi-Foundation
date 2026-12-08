@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ChangePasswordRequest;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\AuthUserResource;
@@ -14,7 +15,9 @@ use App\Services\VerificationOtpService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 class AuthController extends Controller
@@ -151,6 +154,56 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => __('api.auth.logged_out_all'),
+        ]);
+    }
+
+    public function changePassword(ChangePasswordRequest $request)
+    {
+        $user = $request->user();
+        $data = $request->validated();
+        $hadForcedReset = $user->requiresPasswordReset();
+
+        $revokedOtherSessions = DB::transaction(function () use ($user, $data, $request, $hadForcedReset): int {
+            $user->forceFill([
+                'password' => Hash::make($data['password']),
+                'must_reset_password' => false,
+                'password_changed_at' => now(),
+            ])->setRememberToken(Str::random(60));
+            $user->save();
+
+            $user->authProviders()->firstOrCreate(
+                ['provider' => 'local'],
+                ['linked_at' => now()],
+            )->update(['last_used_at' => now()]);
+
+            $currentToken = $user->currentAccessToken();
+            $tokensQuery = $user->tokens();
+            if ($currentToken instanceof PersonalAccessToken) {
+                $tokensQuery->whereKeyNot($currentToken->getKey());
+            }
+            $revokedCount = (int) $tokensQuery->delete();
+
+            $this->auditLogger->log($user, 'password_changed', $request, metadata: [
+                'had_forced_reset' => $hadForcedReset,
+                'revoked_other_sessions' => $revokedCount,
+            ]);
+
+            return $revokedCount;
+        });
+
+        $resource = AuthUserResource::make($user->fresh()->load([
+            'profile',
+            'authProviders',
+            'tokens',
+            'auditLogs' => fn ($query) => $query->limit(20),
+        ]));
+
+        return response()->json([
+            'success' => true,
+            'message' => __('api.auth.password_changed'),
+            'data' => $resource,
+            'user' => $resource,
+            'revoked_other_sessions' => $revokedOtherSessions,
         ]);
     }
 

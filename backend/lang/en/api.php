@@ -19,6 +19,8 @@ return [
         'otp_channel_unavailable' => 'This verification channel is not available at the moment. Please use email verification.',
         'contact_updated' => 'Your verification details have been updated. A new code has been sent.',
         'contact_update_not_allowed' => 'These verification details can no longer be changed.',
+        'password_changed' => 'Your password has been updated successfully.',
+        'password_reset_required' => 'You must change your password before continuing.',
     ],
 
     'locale' => [

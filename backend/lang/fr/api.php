@@ -19,6 +19,8 @@ return [
         'otp_channel_unavailable' => 'Ce canal de vérification n est pas disponible pour le moment. Veuillez utiliser la vérification par email.',
         'contact_updated' => 'Vos informations de vérification ont été mises à jour. Un nouveau code a été envoyé.',
         'contact_update_not_allowed' => 'Ces informations de vérification ne peuvent plus être modifiées.',
+        'password_changed' => 'Votre mot de passe a été mis à jour avec succès.',
+        'password_reset_required' => 'Vous devez changer votre mot de passe avant de continuer.',
     ],
 
     'locale' => [

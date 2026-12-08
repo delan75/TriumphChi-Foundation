@@ -48,9 +48,11 @@ class User extends Authenticatable implements MustVerifyEmail
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
-            'last_login_at'     => 'datetime',
-            'password'          => 'hashed',
+            'email_verified_at'   => 'datetime',
+            'last_login_at'       => 'datetime',
+            'password_changed_at' => 'datetime',
+            'must_reset_password' => 'boolean',
+            'password'            => 'hashed',
         ];
     }
 
@@ -96,6 +98,11 @@ class User extends Authenticatable implements MustVerifyEmail
     public function activate(): void
     {
         $this->forceFill(['status' => self::STATUS_ACTIVE])->save();
+    }
+
+    public function requiresPasswordReset(): bool
+    {
+        return (bool) $this->must_reset_password;
     }
 
     /**
