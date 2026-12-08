@@ -1,6 +1,11 @@
 import { resolveLocale } from './localeRecovery';
 import { isPublicDonationConfig } from './donationConfig';
-import { notifyPasswordResetRequired, notifySessionExpired, updateStoredAuthUser } from './auth';
+import {
+  getInMemoryAccessToken,
+  notifyPasswordResetRequired,
+  notifySessionExpired,
+  updateStoredAuthUser,
+} from './auth';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'https://api.triumphchi.org/api/v1';
 
@@ -1750,7 +1755,7 @@ export async function apiLogin(
   const response = await fetch(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
     headers: buildHeaders({ 'Content-Type': 'application/json' }, false),
-    credentials: 'omit',
+    credentials: 'include',
     body: JSON.stringify({
       email,
       password,
@@ -1775,7 +1780,7 @@ export async function apiRegister(
   const response = await fetch(`${API_BASE_URL}/auth/register`, {
     method: 'POST',
     headers: buildHeaders({ 'Content-Type': 'application/json' }, false),
-    credentials: 'omit',
+    credentials: 'include',
     body: JSON.stringify({
       name,
       email,
@@ -1849,7 +1854,7 @@ export async function apiVerifyEmailOtp(
   const response = await fetch(`${API_BASE_URL}/auth/email/otp/verify`, {
     method: 'POST',
     headers: buildHeaders({ 'Content-Type': 'application/json' }, false),
-    credentials: 'omit',
+    credentials: 'include',
     body: JSON.stringify({
       email,
       code,
@@ -1867,7 +1872,7 @@ export async function apiExchangeOAuthCode(
   const response = await fetch(`${API_BASE_URL}/auth/oauth/exchange`, {
     method: 'POST',
     headers: buildHeaders({ 'Content-Type': 'application/json' }, false),
-    credentials: 'omit',
+    credentials: 'include',
     body: JSON.stringify({
       code,
       device_name: deviceName || 'web-client',
@@ -2367,9 +2372,9 @@ export async function apiChangePassword(
 
   const envelope = await parseJsonEnvelope(response, 'Failed to update password.');
   const user = (envelope.user ?? envelope.data) as AuthUser;
-    if (typeof updateStoredAuthUser === 'function') {
-      updateStoredAuthUser(user);
-    }
+  if (typeof updateStoredAuthUser === 'function') {
+    updateStoredAuthUser(user);
+  }
   if (user && typeof user === 'object') {
     updateStoredAuthUser(user);
   }
@@ -2399,6 +2404,7 @@ export async function apiLogoutAll(): Promise<void> {
 function buildHeaders(extraHeaders: Record<string, string> = {}, includeToken = true): HeadersInit {
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
     ...extraHeaders,
   };
 
@@ -2419,15 +2425,7 @@ function buildHeaders(extraHeaders: Record<string, string> = {}, includeToken = 
 }
 
 function readAuthToken(): string | null {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-
-  try {
-    return window.localStorage.getItem('auth_token');
-  } catch {
-    return null;
-  }
+  return getInMemoryAccessToken();
 }
 
 function readRequestLocale(): string | null {

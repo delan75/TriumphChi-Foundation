@@ -228,15 +228,5 @@ export function PublicHeader({ locale }: PublicHeaderProps) {
 }
 
 function readPublicAuthState() {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-
-  try {
-    return ['triumphchi.authenticated', 'triumphchi.user', 'auth_token', 'token'].some((key) =>
-      Boolean(window.localStorage.getItem(key)),
-    );
-  } catch {
-    return false;
-  }
+  return isAuthenticated();
 }

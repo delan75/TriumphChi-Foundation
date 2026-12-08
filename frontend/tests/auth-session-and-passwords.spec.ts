@@ -15,12 +15,9 @@ const fakeUser = {
 test('401 on protected route clears session, suppresses profile error, and redirects with 5s countdown', async ({
   page,
 }) => {
-  await page.addInitScript((user) => {
+  await page.addInitScript(() => {
     window.localStorage.setItem('triumphchi.authenticated', 'true');
-    window.localStorage.setItem('auth_token', 'expired-token');
-    window.localStorage.setItem('auth_token_expires_at', '2099-01-01T00:00:00Z');
-    window.localStorage.setItem('triumphchi.user', JSON.stringify(user));
-  }, fakeUser);
+  });
 
   await page.route('**/api/v1/**', async (route) => {
     await route.fulfill({
@@ -40,8 +37,12 @@ test('401 on protected route clears session, suppresses profile error, and redir
   await expect(page.getByText('Profile could not be loaded')).not.toBeVisible();
 
   // Auth storage must be cleared immediately
-  const tokenAfter401 = await page.evaluate(() => window.localStorage.getItem('auth_token'));
-  expect(tokenAfter401).toBeNull();
+  const authStateAfter401 = await page.evaluate(() => ({
+    authenticated: window.localStorage.getItem('triumphchi.authenticated'),
+    token: window.localStorage.getItem('auth_token'),
+    user: window.localStorage.getItem('triumphchi.user'),
+  }));
+  expect(authStateAfter401).toEqual({ authenticated: null, token: null, user: null });
 
   // Clicking Proceed to login redirects immediately with encoded redirectTo
   await page.getByRole('button', { name: 'Proceed to login now' }).click();
@@ -52,12 +53,9 @@ test('401 on protected route clears session, suppresses profile error, and redir
 });
 
 test('401 session expired notice automatically redirects after 5 seconds', async ({ page }) => {
-  await page.addInitScript((user) => {
+  await page.addInitScript(() => {
     window.localStorage.setItem('triumphchi.authenticated', 'true');
-    window.localStorage.setItem('auth_token', 'expired-token');
-    window.localStorage.setItem('auth_token_expires_at', '2099-01-01T00:00:00Z');
-    window.localStorage.setItem('triumphchi.user', JSON.stringify(user));
-  }, fakeUser);
+  });
 
   await page.route('**/api/v1/**', async (route) => {
     await route.fulfill({
@@ -94,15 +92,9 @@ test('expected 401 on login page does not show session expired countdown', async
 test('forced password reset locks workspace until user sets a new password', async ({ page }) => {
   let mustReset = true;
 
-  await page.addInitScript(
-    (user) => {
-      window.localStorage.setItem('triumphchi.authenticated', 'true');
-      window.localStorage.setItem('auth_token', 'valid-token');
-      window.localStorage.setItem('auth_token_expires_at', '2099-01-01T00:00:00Z');
-      window.localStorage.setItem('triumphchi.user', JSON.stringify(user));
-    },
-    { ...fakeUser, must_reset_password: true },
-  );
+  await page.addInitScript(() => {
+    window.localStorage.setItem('triumphchi.authenticated', 'true');
+  });
 
   await page.route('**/api/v1/**', async (route) => {
     const url = route.request().url();
