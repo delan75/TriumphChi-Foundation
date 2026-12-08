@@ -5,7 +5,7 @@ use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsurePasswordResetNotRequired;
 use App\Http\Middleware\SetLocale;
 use App\Providers\AuthServiceProvider;
-use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -36,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->api(prepend: [
             ForceJsonResponse::class,
+            \App\Http\Middleware\ResolveTokenFromHttpOnlyCookie::class,
             SetLocale::class,
         ]);
 
@@ -44,7 +45,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'password.reset.completed' => EnsurePasswordResetNotRequired::class,
         ]);
 
-        $middleware->appendToPriorityList(Authenticate::class, SetLocale::class);
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, \App\Http\Middleware\ResolveTokenFromHttpOnlyCookie::class);
+        $middleware->appendToPriorityList(AuthenticatesRequests::class, SetLocale::class);
         $middleware->prependToPriorityList(Authorize::class, EnsurePasswordResetNotRequired::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -12,6 +12,10 @@ return [
     */
     'token_expiration_days' => (int) env('AUTH_TOKEN_EXPIRATION_DAYS', 30),
     'rotate_tokens_on_login' => (bool) env('AUTH_ROTATE_TOKENS_ON_LOGIN', true),
+    'cookie_name' => env('AUTH_COOKIE_NAME', 'triumphchi_access_token'),
+    'cookie_domain' => env('AUTH_COOKIE_DOMAIN'),
+    'cookie_samesite' => env('AUTH_COOKIE_SAMESITE', 'lax'),
+    'cookie_secure' => env('AUTH_COOKIE_SECURE'),
 
     /*
     |--------------------------------------------------------------------------
