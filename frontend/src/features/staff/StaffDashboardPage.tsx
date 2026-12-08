@@ -18,7 +18,8 @@ import { DashboardPanel } from '../../components/staff/DashboardPanel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { cn } from '../../components/ui/cn';
 import { staffDashboardText } from '../../content/staffDashboard';
-import { readStoredAuthUser } from '../../lib/auth';
+import { isSessionExpiredError } from '../../lib/api';
+import { isSessionExpiryActive, readStoredAuthUser } from '../../lib/auth';
 import { isLocale, type Locale } from '../../lib/i18n';
 import { MonthlyOperationsChart } from './components/MonthlyOperationsChart';
 import { useDashboardSummary } from './useDashboardSummary';
@@ -72,7 +73,11 @@ export function StaffDashboardPage() {
 
   const topActions = quickActions.slice(0, 2);
 
-  if (summaryQuery.isError) {
+  if (
+    summaryQuery.isError &&
+    !isSessionExpiredError(summaryQuery.error) &&
+    !isSessionExpiryActive()
+  ) {
     return (
       <section className="space-y-4">
         <DashboardPanel

@@ -4,6 +4,69 @@ import type { AuthResponse, AuthUser } from './api';
 const AUTH_TOKEN_KEYS = ['auth_token', 'token'] as const;
 const AUTH_EXPIRES_AT_KEY = 'auth_token_expires_at';
 
+export const SESSION_EXPIRED_EVENT = 'triumphchi:session-expired';
+export const PASSWORD_RESET_REQUIRED_EVENT = 'triumphchi:password-reset-required';
+export const AUTH_SESSION_UPDATED_EVENT = 'triumphchi:auth-session-updated';
+
+let activeSessionExpiryRedirectTo: string | null = null;
+let sessionExpiryInProgress = false;
+
+export function isSessionExpiryActive(): boolean {
+  return sessionExpiryInProgress;
+}
+
+export function getSessionExpiryRedirectTo(): string | null {
+  return activeSessionExpiryRedirectTo;
+}
+
+export function resetSessionExpiryState(): void {
+  sessionExpiryInProgress = false;
+  activeSessionExpiryRedirectTo = null;
+}
+
+export function notifySessionExpired(explicitRedirectTo?: string): void {
+  clearAuthSession();
+
+  if (sessionExpiryInProgress || typeof window === 'undefined') {
+    return;
+  }
+
+  const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  const isAlreadyOnAuthRoute =
+    /^\/(?:en|fr)\/(?:login|register|forgot-password|reset-password|verify-account)(?:\/|\?|$)/.test(
+      window.location.pathname,
+    );
+
+  if (isAlreadyOnAuthRoute) {
+    return;
+  }
+
+  sessionExpiryInProgress = true;
+  activeSessionExpiryRedirectTo = explicitRedirectTo ?? currentPath;
+
+  window.dispatchEvent(
+    new CustomEvent<{ redirectTo: string | null }>(SESSION_EXPIRED_EVENT, {
+      detail: { redirectTo: activeSessionExpiryRedirectTo },
+    }),
+  );
+}
+
+export function notifyPasswordResetRequired(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  const storedUser = readStoredAuthUser();
+  if (storedUser && !storedUser.must_reset_password) {
+    updateStoredAuthUser({
+      ...storedUser,
+      must_reset_password: true,
+    });
+  }
+
+  window.dispatchEvent(new CustomEvent(PASSWORD_RESET_REQUIRED_EVENT));
+}
+
 export function isAuthenticated(): boolean {
   if (typeof window === 'undefined') {
     return false;
@@ -38,6 +101,7 @@ export function storeAuthSession(response: AuthResponse): boolean {
     return false;
   }
 
+  resetSessionExpiryState();
   window.localStorage.setItem('triumphchi.authenticated', 'true');
   window.localStorage.setItem('triumphchi.user', JSON.stringify(response.user));
   window.localStorage.setItem('auth_token', response.token.access_token);
@@ -48,7 +112,18 @@ export function storeAuthSession(response: AuthResponse): boolean {
     window.localStorage.removeItem(AUTH_EXPIRES_AT_KEY);
   }
 
+  window.dispatchEvent(new CustomEvent(AUTH_SESSION_UPDATED_EVENT));
+
   return true;
+}
+
+export function updateStoredAuthUser(user: AuthUser): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  window.localStorage.setItem('triumphchi.user', JSON.stringify(user));
+  window.dispatchEvent(new CustomEvent(AUTH_SESSION_UPDATED_EVENT));
 }
 
 export function clearAuthSession(): void {
