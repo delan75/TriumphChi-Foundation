@@ -99,6 +99,8 @@ test('OAuth exchange reaches lazy staff reports and preserves permission denial'
   expect(scripts.join('\n')).not.toMatch(
     /StaffDashboardPage-|BeneficiariesPage-|ApplicationsPage-/,
   );
-  expect(await page.evaluate(() => localStorage.getItem('auth_token'))).toBe('test-token');
+  expect(await page.evaluate(() => localStorage.getItem('triumphchi.authenticated'))).toBe('true');
+  expect(await page.evaluate(() => localStorage.getItem('auth_token'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('triumphchi.user'))).toBeNull();
   expect(errors).toEqual([]);
 });
