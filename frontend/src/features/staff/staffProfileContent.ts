@@ -48,6 +48,8 @@ export interface StaffProfileCopy {
     permissions: string;
     connectedAccounts: string;
     sessions: string;
+    changePassword: string;
+    changePasswordDescription: string;
     preferences: string;
   };
   stats: {
@@ -128,6 +130,9 @@ export const staffProfileContent: Record<Locale, StaffProfileCopy> = {
       permissions: 'Permission Groups',
       connectedAccounts: 'Connected Accounts',
       sessions: 'Active Sessions',
+      changePassword: 'Change Password',
+      changePasswordDescription:
+        'Update your account password. Other active sessions will be signed out automatically.',
       preferences: 'Workspace Preferences',
     },
     stats: {
@@ -209,6 +214,9 @@ export const staffProfileContent: Record<Locale, StaffProfileCopy> = {
       permissions: 'Groupes de permissions',
       connectedAccounts: 'Comptes connectes',
       sessions: 'Sessions actives',
+      changePassword: 'Changer le mot de passe',
+      changePasswordDescription:
+        'Mettez a jour le mot de passe de votre compte. Les autres sessions actives seront deconnectees automatiquement.',
       preferences: 'Preferences du workspace',
     },
     stats: {

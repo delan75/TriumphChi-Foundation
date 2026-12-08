@@ -17,13 +17,20 @@ import {
   WalletCards,
   type LucideIcon,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
+import { ChangePasswordForm } from '../../components/staff/ChangePasswordForm';
 import { DashboardPanel } from '../../components/staff/DashboardPanel';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { cn } from '../../components/ui/cn';
-import { apiGetCurrentUser, type AuthUser, type DashboardSummaryResponse } from '../../lib/api';
+import {
+  apiGetCurrentUser,
+  isSessionExpiredError,
+  type AuthUser,
+  type DashboardSummaryResponse,
+} from '../../lib/api';
+import { isSessionExpiryActive, updateStoredAuthUser } from '../../lib/auth';
 import { isLocale, type Locale } from '../../lib/i18n';
 import { useDashboardSummary } from './useDashboardSummary';
 import { staffProfileContent, type StaffProfileCopy } from './staffProfileContent';
@@ -37,11 +44,19 @@ export function StaffProfilePage() {
   const activeLocale = isLocale(locale) ? locale : 'en';
   const copy = staffProfileContent[activeLocale];
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
+  const passwordSectionRef = useRef<HTMLDivElement | null>(null);
   const currentUserQuery = useQuery({
     queryKey: ['auth-me-profile'],
     queryFn: apiGetCurrentUser,
     staleTime: 60_000,
   });
+
+  useEffect(() => {
+    if (currentUserQuery.data) {
+      updateStoredAuthUser(currentUserQuery.data);
+    }
+  }, [currentUserQuery.data]);
+
   const summaryQuery = useDashboardSummary();
   const user = currentUserQuery.data ?? null;
   const roleLabel = friendlyRole(user?.roles?.[0], copy);
@@ -55,7 +70,11 @@ export function StaffProfilePage() {
     [user?.permissions],
   );
 
-  if (currentUserQuery.isLoading) {
+  if (
+    currentUserQuery.isLoading ||
+    isSessionExpiredError(currentUserQuery.error) ||
+    isSessionExpiryActive()
+  ) {
     return <ProfileLoadingState copy={copy} />;
   }
 
@@ -144,7 +163,15 @@ export function StaffProfilePage() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('security')}
+              onClick={() => {
+                setActiveTab('security');
+                window.setTimeout(() => {
+                  passwordSectionRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start',
+                  });
+                }, 50);
+              }}
               className="focus-ring inline-flex min-h-10 items-center rounded-md border border-ink-200 bg-white px-3 text-sm font-bold text-ink-700 transition hover:bg-ink-50"
             >
               {copy.actions.changePassword}
@@ -217,7 +244,12 @@ export function StaffProfilePage() {
       ) : null}
 
       {activeTab === 'security' ? (
-        <SecurityTab copy={copy} locale={activeLocale} user={user} />
+        <SecurityTab
+          copy={copy}
+          locale={activeLocale}
+          user={user}
+          passwordSectionRef={passwordSectionRef}
+        />
       ) : null}
 
       {activeTab === 'preferences' ? (
@@ -435,13 +467,26 @@ function SecurityTab({
   copy,
   locale,
   user,
+  passwordSectionRef,
 }: {
   copy: StaffProfileCopy;
   locale: Locale;
   user: AuthUser | null;
+  passwordSectionRef: React.RefObject<HTMLDivElement | null>;
 }) {
   return (
     <div className="grid gap-6 xl:grid-cols-2">
+      <div id="change-password-section" ref={passwordSectionRef} className="xl:col-span-2">
+        <DashboardPanel
+          title={copy.sections.changePassword}
+          description={copy.sections.changePasswordDescription}
+        >
+          <div className="max-w-lg">
+            <ChangePasswordForm locale={locale} mode="self-service" />
+          </div>
+        </DashboardPanel>
+      </div>
+
       <DashboardPanel title={copy.sections.connectedAccounts}>
         <div className="space-y-3">
           {user?.auth_providers?.length ? (
