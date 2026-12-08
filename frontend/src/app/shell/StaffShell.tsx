@@ -1,5 +1,6 @@
-import { Menu, ShieldCheck, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { Outlet, useLocation, useParams } from 'react-router-dom';
+import { BrandLogo } from '../../components/ui/BrandLogo';
 import { LocaleSelector } from '../../components/ui/LocaleSelector';
 import { readStoredAuthUser } from '../../lib/auth';
 import { isLocale } from '../../lib/i18n';
@@ -46,9 +47,7 @@ export function StaffShell() {
             </button>
 
             <div className="flex min-w-0 items-center gap-3 lg:w-72">
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-foundation-600 text-white shadow-xs">
-                <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-              </div>
+              <BrandLogo as="div" />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-foundation-900">
                   TriumphChi Foundation

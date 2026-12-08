@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
+import { BrandLogo } from '../ui/BrandLogo';
 import { Locale } from '../../lib/i18n';
 import { LocaleSelector } from '../ui/LocaleSelector';
 
@@ -41,9 +41,7 @@ export function AuthLayout({
               to={`/${locale}`}
               className="focus-ring flex min-h-11 items-center gap-3 rounded-md pr-2"
             >
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-foundation-600 text-white shadow-xs">
-                <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-              </span>
+              <BrandLogo as="span" />
               <span className="min-w-0">
                 <span className="block truncate text-sm font-bold text-foundation-900">
                   {leftPanelContent.title}
@@ -92,9 +90,12 @@ export function AuthLayout({
                 to={`/${locale}`}
                 className="focus-ring inline-flex items-center gap-3 rounded-md p-2"
               >
-                <div className="grid h-12 w-12 place-items-center rounded-md bg-white/10 text-white backdrop-blur-sm">
-                  <ShieldCheck className="h-6 w-6" aria-hidden="true" />
-                </div>
+                <BrandLogo
+                  as="div"
+                  className="h-12 w-12 rounded-md object-contain"
+                  fallbackClassName="grid h-12 w-12 place-items-center rounded-md bg-white/10 text-white backdrop-blur-sm"
+                  iconClassName="h-6 w-6"
+                />
                 <div>
                   <h1 className="text-lg font-bold text-white">{leftPanelContent.title}</h1>
                   <p className="text-sm text-foundation-100">{leftPanelContent.tagline}</p>
