@@ -2503,7 +2503,9 @@ async function parseJsonEnvelope(
     }
 
     if (response.status === 403 && data.code === 'PASSWORD_RESET_REQUIRED') {
-      notifyPasswordResetRequired();
+      if (typeof notifyPasswordResetRequired === 'function') {
+        notifyPasswordResetRequired();
+      }
     }
 
     if (response.status === 429) {
