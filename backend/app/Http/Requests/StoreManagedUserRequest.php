@@ -29,6 +29,7 @@ class StoreManagedUserRequest extends FormRequest
                 User::STATUS_LOCKED,
                 User::STATUS_ARCHIVED,
             ])],
+            'must_reset_password' => ['sometimes', 'boolean'],
             'roles' => ['nullable', 'array'],
             'roles.*' => ['string', Rule::exists('roles', 'name')],
             'direct_permissions' => ['nullable', 'array'],

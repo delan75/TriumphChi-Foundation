@@ -25,6 +25,7 @@ class UpdateManagedUserRequest extends FormRequest
             'phone' => ['nullable', 'string', 'max:50', Rule::unique('users', 'phone')->ignore($userId)->whereNotNull('phone')],
             'employee_number' => ['nullable', 'string', 'max:40', Rule::unique('users', 'employee_number')->ignore($userId)->whereNotNull('employee_number')],
             'preferred_locale' => ['nullable', Rule::in(['en', 'fr'])],
+            'must_reset_password' => ['sometimes', 'boolean'],
             'profile' => ['nullable', 'array'],
             'profile.department' => ['nullable', 'string', 'max:120'],
             'profile.position' => ['nullable', 'string', 'max:120'],

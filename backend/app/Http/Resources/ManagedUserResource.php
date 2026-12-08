@@ -26,6 +26,8 @@ class ManagedUserResource extends JsonResource
             'preferred_locale' => $this->preferred_locale,
             'status' => $this->status,
             'status_label' => $this->localizedLabel('user_statuses', $this->status),
+            'must_reset_password' => (bool) $this->must_reset_password,
+            'password_changed_at' => $this->password_changed_at?->toISOString(),
             'email_verified_at' => $this->email_verified_at?->toISOString(),
             'registered_via' => $this->registered_via,
             'registration_source' => $this->registration_source,
