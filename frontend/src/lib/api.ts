@@ -2367,7 +2367,9 @@ export async function apiChangePassword(
 
   const envelope = await parseJsonEnvelope(response, 'Failed to update password.');
   const user = (envelope.user ?? envelope.data) as AuthUser;
-
+    if (typeof updateStoredAuthUser === 'function') {
+      updateStoredAuthUser(user);
+    }
   if (user && typeof user === 'object') {
     updateStoredAuthUser(user);
   }
