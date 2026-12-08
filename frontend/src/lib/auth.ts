@@ -51,15 +51,9 @@ function persistUserMeta(user: AuthUser | null | undefined): void {
     return;
   }
 
+  void user;
   window.localStorage.removeItem(LEGACY_AUTH_USER_KEY);
-
-  const meta = projectUserMeta(user);
-  if (!meta) {
-    window.localStorage.removeItem(AUTH_USER_META_KEY);
-    return;
-  }
-
-  window.localStorage.setItem(AUTH_USER_META_KEY, JSON.stringify(meta));
+  window.localStorage.removeItem(AUTH_USER_META_KEY);
 }
 
 export function isSessionExpiryActive(): boolean {
