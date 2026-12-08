@@ -204,7 +204,11 @@ function LocaleRouteGate() {
   const navigate = useNavigate();
   const activeLocale = isLocale(locale) ? locale : null;
   const [expiredRedirectTo, setExpiredRedirectTo] = useState<string | null>(() =>
-    isSessionExpiryActive() ? getSessionExpiryRedirectTo() : null,
+    isSessionExpiryActive()
+      ? typeof getSessionExpiryRedirectTo === 'function'
+        ? getSessionExpiryRedirectTo()
+        : null
+      : null,
   );
 
   useEffect(() => {
