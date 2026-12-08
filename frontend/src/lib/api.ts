@@ -1627,7 +1627,9 @@ export async function apiDownloadApplicationPdf(uuid: string): Promise<Blob> {
 
     const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
     if (response.status === 403 && body.code === 'PASSWORD_RESET_REQUIRED') {
-      notifyPasswordResetRequired();
+      if (typeof notifyPasswordResetRequired === 'function') {
+        notifyPasswordResetRequired();
+      }
       throw new ApiRequestError(
         String(body.message ?? 'Password reset required.'),
         403,
