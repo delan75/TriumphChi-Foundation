@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { HeartHandshake, Mail, Menu, Phone, ShieldCheck, UserRound, X } from 'lucide-react';
+import { HeartHandshake, Mail, Menu, Phone, UserRound, X } from 'lucide-react';
+import { BrandLogo } from '../../components/ui/BrandLogo';
 import { cn } from '../../components/ui/cn';
 import { publicNavigation, publicPages } from '../../content/publicPages';
 import { Locale, t } from '../../lib/i18n';
@@ -65,9 +66,7 @@ export function PublicHeader({ locale }: PublicHeaderProps) {
             to={`/${locale}`}
             className="focus-ring flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md sm:gap-3 xl:flex-none"
           >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-foundation-600 text-white shadow-xs">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-            </span>
+            <BrandLogo as="span" />
             <span className="min-w-0">
               <span className="block text-sm font-bold leading-tight text-foundation-900 sm:truncate">
                 {t(locale, 'appName')}
