@@ -52,7 +52,7 @@ export function StaffProfilePage() {
   });
 
   useEffect(() => {
-    if (currentUserQuery.data) {
+    if (currentUserQuery.data && typeof updateStoredAuthUser === 'function') {
       updateStoredAuthUser(currentUserQuery.data);
     }
   }, [currentUserQuery.data]);
