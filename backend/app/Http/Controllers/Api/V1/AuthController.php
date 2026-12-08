@@ -122,11 +122,13 @@ class AuthController extends Controller
             $request,
         );
 
-        return response()->json([
+        $response = response()->json([
             'message' => __('api.auth.logged_in'),
             'token' => $token,
             'user' => AuthUserResource::make($user),
         ]);
+
+        return $this->tokenService->attachAuthCookie($response, $token['access_token'], $request);
     }
 
     public function me(Request $request)
@@ -143,18 +145,24 @@ class AuthController extends Controller
     {
         $this->tokenService->revokeCurrent($request->user(), $request);
 
-        return response()->json([
-            'message' => __('api.auth.logged_out'),
-        ]);
+        return $this->tokenService->expireAuthCookie(
+            response()->json([
+                'message' => __('api.auth.logged_out'),
+            ]),
+            $request,
+        );
     }
 
     public function logoutAll(Request $request)
     {
         $this->tokenService->revokeAll($request->user(), $request);
 
-        return response()->json([
-            'message' => __('api.auth.logged_out_all'),
-        ]);
+        return $this->tokenService->expireAuthCookie(
+            response()->json([
+                'message' => __('api.auth.logged_out_all'),
+            ]),
+            $request,
+        );
     }
 
     public function changePassword(ChangePasswordRequest $request)
@@ -230,11 +238,13 @@ class AuthController extends Controller
             'oauth_login',
         );
 
-        return response()->json([
+        $response = response()->json([
             'message' => __('api.auth.logged_in'),
             'token' => $token,
             'user' => AuthUserResource::make($user),
         ]);
+
+        return $this->tokenService->attachAuthCookie($response, $token['access_token'], $request);
     }
 
     public function verifyEmail(Request $request, int $id, string $hash)
@@ -309,11 +319,13 @@ class AuthController extends Controller
             'verification_otp_login',
         );
 
-        return response()->json([
+        $response = response()->json([
             'message' => __('api.auth.email_verified'),
             'token' => $token,
             'user' => AuthUserResource::make($user),
         ]);
+
+        return $this->tokenService->attachAuthCookie($response, $token['access_token'], $request);
     }
 
     public function updateVerificationContact(Request $request)
