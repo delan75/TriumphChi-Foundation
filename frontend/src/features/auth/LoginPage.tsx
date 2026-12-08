@@ -36,7 +36,9 @@ export function LoginPage({ locale, redirectTo }: LoginPageProps) {
   const redirectTarget = redirectTo ?? searchParams.get('redirectTo');
 
   useEffect(() => {
-    resetSessionExpiryState();
+    if (typeof resetSessionExpiryState === 'function') {
+      resetSessionExpiryState();
+    }
     const error = searchParams.get('error');
     const verified = searchParams.get('verified');
 
