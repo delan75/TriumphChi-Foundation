@@ -14,6 +14,7 @@ import {
   PublicLookupSuggestion,
 } from '../../../lib/api';
 import { Locale } from '../../../lib/i18n';
+import { isAuthenticated } from '../../../lib/auth';
 import { publicContact } from '../../../lib/publicContact';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { ApplicationTrackModal } from './ApplicationTrackModal';
@@ -760,15 +761,7 @@ function hasMeaningfulDraft(form: ApplicationFormState): boolean {
 }
 
 function readAuthState(): boolean {
-  if (typeof window === 'undefined') {
-    return false;
-  }
-
-  try {
-    return Boolean(window.localStorage.getItem('auth_token'));
-  } catch {
-    return false;
-  }
+  return isAuthenticated();
 }
 
 function formatSavedAt(value: string, locale: Locale): string {

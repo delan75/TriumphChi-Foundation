@@ -26,7 +26,9 @@ import {
   resetSessionExpiryState,
   resolvePostAuthPath,
   SESSION_EXPIRED_EVENT,
+  updateStoredAuthUser,
 } from '../lib/auth';
+import { apiGetCurrentUser } from '../lib/api';
 import { queryClient } from '../lib/queryClient';
 import { isLocale } from '../lib/i18n';
 import { buildLocalizedPath, resolveLocale, storeLocalePreference } from '../lib/localeRecovery';
@@ -300,14 +302,17 @@ function ProtectedStaffOutlet() {
   const { locale = 'en' } = useParams();
   const activeLocale = isLocale(locale) ? locale : 'en';
   const location = useLocation();
+  const authenticated = isAuthenticated();
   const [sessionExpiring, setSessionExpiring] = useState(() => isSessionExpiryActive());
   const [storedUser, setStoredUser] = useState(() => readStoredAuthUser());
+  const [hydrationError, setHydrationError] = useState(false);
 
   useEffect(() => {
     const handleSessionExpired = () => setSessionExpiring(true);
     const syncUser = () => {
       setSessionExpiring(isSessionExpiryActive());
       setStoredUser(readStoredAuthUser());
+      setHydrationError(false);
     };
 
     window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
@@ -321,14 +326,46 @@ function ProtectedStaffOutlet() {
     };
   }, []);
 
+  const needsHydration = authenticated && !storedUser && !sessionExpiring;
+
+  useEffect(() => {
+    if (!needsHydration || hydrationError) {
+      return;
+    }
+
+    let cancelled = false;
+
+    void apiGetCurrentUser()
+      .then((user) => {
+        if (cancelled) {
+          return;
+        }
+        updateStoredAuthUser(user);
+        setStoredUser(user);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHydrationError(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [needsHydration, hydrationError]);
+
   if (sessionExpiring) {
     return null;
   }
 
-  if (!isAuthenticated()) {
+  if (!authenticated) {
     const requestedPath = `${location.pathname}${location.search}${location.hash}`;
 
     return <Navigate to={buildAuthPath(activeLocale, 'login', requestedPath)} replace />;
+  }
+
+  if (needsHydration && !hydrationError) {
+    return <PageLoading />;
   }
 
   if (storedUser?.must_reset_password) {
@@ -337,6 +374,7 @@ function ProtectedStaffOutlet() {
         locale={activeLocale}
         user={storedUser}
         onCompleted={(updatedUser) => {
+          updateStoredAuthUser(updatedUser);
           setStoredUser(updatedUser);
           void queryClient.invalidateQueries();
         }}

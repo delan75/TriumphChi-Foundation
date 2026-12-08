@@ -2,7 +2,7 @@ import { Menu, X } from 'lucide-react';
 import { Outlet, useLocation, useParams } from 'react-router-dom';
 import { BrandLogo } from '../../components/ui/BrandLogo';
 import { LocaleSelector } from '../../components/ui/LocaleSelector';
-import { readStoredAuthUser } from '../../lib/auth';
+import { AUTH_SESSION_UPDATED_EVENT, readStoredAuthUser } from '../../lib/auth';
 import { isLocale } from '../../lib/i18n';
 import { staffWorkspaceContent } from '../../content/staffWorkspace';
 import { StaffCommandSearch } from '../../components/staff/StaffCommandSearch';
@@ -10,7 +10,7 @@ import { StaffNotificationsMenu } from '../../components/staff/StaffNotification
 import { StaffSidebar } from '../../components/staff/StaffSidebar';
 import { StaffUserMenu } from '../../components/staff/StaffUserMenu';
 import { useDashboardSummary } from '../../features/staff/useDashboardSummary';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cn } from '../../components/ui/cn';
 import { Seo } from '../../components/seo/Seo';
 
@@ -18,7 +18,16 @@ export function StaffShell() {
   const { locale = 'en' } = useParams();
   const activeLocale = isLocale(locale) ? locale : 'en';
   const copy = staffWorkspaceContent[activeLocale];
-  const user = readStoredAuthUser();
+  const [user, setUser] = useState(() => readStoredAuthUser());
+
+  useEffect(() => {
+    const syncUser = () => setUser(readStoredAuthUser());
+    window.addEventListener(AUTH_SESSION_UPDATED_EVENT, syncUser);
+
+    return () => {
+      window.removeEventListener(AUTH_SESSION_UPDATED_EVENT, syncUser);
+    };
+  }, []);
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const summaryQuery = useDashboardSummary();
