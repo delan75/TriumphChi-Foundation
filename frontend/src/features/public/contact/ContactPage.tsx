@@ -247,11 +247,11 @@ export function ContactPage({ locale, page }: ContactPageProps) {
       />
 
       <section className="bg-white">
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[0.95fr_1.05fr] lg:px-8 lg:py-16">
+        <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:px-8 lg:py-16">
           <ImageStory image={contactImage} alt={copy.introImageAlt} caption={copy.introCaption} />
-          <div className="self-center">
+          <div className="min-w-0">
             <SectionIntro eyebrow={copy.introEyebrow} title={copy.introTitle} body={copy.introBody} />
-            <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-8 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,13.5rem),1fr))] gap-3 sm:gap-4">
               {contactMethods.map((method) => {
                 const Icon = method.icon;
 
@@ -259,11 +259,16 @@ export function ContactPage({ locale, page }: ContactPageProps) {
                   <a
                     key={method.label}
                     href={method.href}
-                    className="focus-ring rounded-md border border-ink-100 bg-ink-50 p-4 transition duration-200 hover:-translate-y-1 hover:border-foundation-100 hover:bg-foundation-50"
+                    title={method.value}
+                    className="focus-ring group flex min-w-0 flex-col rounded-md border border-ink-100 bg-ink-50 p-4 transition duration-200 hover:-translate-y-0.5 hover:border-foundation-200 hover:bg-foundation-50 sm:p-5"
                   >
-                    <Icon className="h-5 w-5 text-foundation-600" aria-hidden="true" />
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white text-foundation-600 shadow-2xs ring-1 ring-ink-100 transition group-hover:bg-foundation-600 group-hover:text-white group-hover:ring-foundation-600">
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </div>
                     <p className="mt-3 text-sm font-black text-ink-900">{method.label}</p>
-                    <p className="mt-1 text-sm leading-6 text-ink-500">{method.value}</p>
+                    <p className="mt-1 [overflow-wrap:anywhere] text-sm leading-6 text-ink-600">
+                      {method.value}
+                    </p>
                   </a>
                 );
               })}
