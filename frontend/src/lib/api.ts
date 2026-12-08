@@ -1,5 +1,6 @@
 import { resolveLocale } from './localeRecovery';
 import { isPublicDonationConfig } from './donationConfig';
+import { notifyPasswordResetRequired, notifySessionExpired, updateStoredAuthUser } from './auth';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'https://api.triumphchi.org/api/v1';
 
@@ -18,6 +19,8 @@ export interface AuthUser {
   phone?: string | null;
   preferred_locale: string;
   status?: string;
+  must_reset_password?: boolean;
+  password_changed_at?: string | null;
   email_verified_at?: string | null;
   last_login_at?: string | null;
   registered_via?: string | null;
@@ -70,6 +73,8 @@ export interface ManagedUserRecord {
   preferred_locale?: string | null;
   status: string;
   status_label?: string | null;
+  must_reset_password?: boolean;
+  password_changed_at?: string | null;
   email_verified_at?: string | null;
   registered_via?: string | null;
   registration_source?: string | null;
@@ -141,6 +146,7 @@ export interface ManagedUserPayload {
   employee_number?: string | null;
   preferred_locale?: string;
   status?: string;
+  must_reset_password?: boolean;
   roles?: string[];
   direct_permissions?: string[];
   profile?: ManagedUserProfile;
@@ -465,10 +471,23 @@ export class ApiRequestError extends Error {
     public readonly status: number,
     public readonly code?: string,
     public readonly data?: unknown,
+    public readonly errors?: Record<string, string[]>,
   ) {
     super(message);
     this.name = 'ApiRequestError';
   }
+}
+
+export function isSessionExpiredError(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 401;
+}
+
+export function isPasswordResetRequiredError(error: unknown): boolean {
+  return (
+    error instanceof ApiRequestError &&
+    error.status === 403 &&
+    error.code === 'PASSWORD_RESET_REQUIRED'
+  );
 }
 
 export interface ContactDraftAttachment {
@@ -1601,7 +1620,28 @@ export async function apiDownloadApplicationPdf(uuid: string): Promise<Blob> {
   });
 
   if (!response.ok) {
-    throw new Error('Failed to generate application PDF.');
+    if (response.status === 401) {
+      notifySessionExpired();
+      throw new ApiRequestError('Your session has expired.', 401, 'SESSION_EXPIRED');
+    }
+
+    const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    if (response.status === 403 && body.code === 'PASSWORD_RESET_REQUIRED') {
+      if (typeof notifyPasswordResetRequired === 'function') {
+        notifyPasswordResetRequired();
+      }
+      throw new ApiRequestError(
+        String(body.message ?? 'Password reset required.'),
+        403,
+        'PASSWORD_RESET_REQUIRED',
+      );
+    }
+
+    throw new ApiRequestError(
+      String(body.message ?? 'Failed to generate application PDF.'),
+      response.status,
+      typeof body.code === 'string' ? body.code : undefined,
+    );
   }
 
   return response.blob();
@@ -1718,7 +1758,9 @@ export async function apiLogin(
     }),
   });
 
-  return parseJsonResponse<AuthResponse>(response, `Login failed with ${response.status}`);
+  return parseJsonResponse<AuthResponse>(response, `Login failed with ${response.status}`, {
+    handleUnauthorized: false,
+  });
 }
 
 export async function apiRegister(
@@ -2307,6 +2349,37 @@ export async function apiDownloadPreviewPdf(
   return response.blob();
 }
 
+export interface ChangePasswordPayload {
+  current_password: string;
+  password: string;
+  password_confirmation: string;
+}
+
+export async function apiChangePassword(
+  payload: ChangePasswordPayload,
+): Promise<{ message: string; user: AuthUser }> {
+  const response = await fetch(`${API_BASE_URL}/auth/password`, {
+    method: 'PUT',
+    headers: buildHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+
+  const envelope = await parseJsonEnvelope(response, 'Failed to update password.');
+  const user = (envelope.user ?? envelope.data) as AuthUser;
+    if (typeof updateStoredAuthUser === 'function') {
+      updateStoredAuthUser(user);
+    }
+  if (user && typeof user === 'object') {
+    updateStoredAuthUser(user);
+  }
+
+  return {
+    message: String(envelope.message ?? 'Your password has been updated successfully.'),
+    user,
+  };
+}
+
 export async function apiLogout(): Promise<void> {
   await fetch(`${API_BASE_URL}/auth/logout`, {
     method: 'POST',
@@ -2383,8 +2456,22 @@ function buildQueryString(params: object): string {
   return query.toString();
 }
 
-async function parseJsonResponse<T>(response: Response, fallbackMessage: string): Promise<T> {
-  const envelope = await parseJsonEnvelope(response, fallbackMessage);
+interface ParseEnvelopeOptions {
+  handleUnauthorized?: boolean;
+}
+
+function isUnauthenticatedEndpoint(url: string): boolean {
+  return /\/(?:auth\/(?:login|register|forgot-password|reset-password|oauth\/exchange|email\/|verification\/)|public\/)/.test(
+    url,
+  );
+}
+
+async function parseJsonResponse<T>(
+  response: Response,
+  fallbackMessage: string,
+  options?: ParseEnvelopeOptions,
+): Promise<T> {
+  const envelope = await parseJsonEnvelope(response, fallbackMessage, options);
 
   if (envelope.success !== undefined && envelope.data !== undefined) {
     return envelope.data as T;
@@ -2396,20 +2483,46 @@ async function parseJsonResponse<T>(response: Response, fallbackMessage: string)
 async function parseJsonEnvelope(
   response: Response,
   fallbackMessage: string,
+  options?: ParseEnvelopeOptions,
 ): Promise<Record<string, unknown>> {
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
 
   if (!response.ok) {
+    const shouldHandleUnauthorized =
+      options?.handleUnauthorized !== false && !isUnauthenticatedEndpoint(response.url || '');
+
+    if (response.status === 401 && shouldHandleUnauthorized) {
+      notifySessionExpired();
+
+      throw new ApiRequestError(
+        String(data.message ?? 'Your session has expired.'),
+        401,
+        'SESSION_EXPIRED',
+        data.data,
+      );
+    }
+
+    if (response.status === 403 && data.code === 'PASSWORD_RESET_REQUIRED') {
+      if (typeof notifyPasswordResetRequired === 'function') {
+        notifyPasswordResetRequired();
+      }
+    }
+
     if (response.status === 429) {
-      throw new Error('Too many requests. Please wait a moment before trying again.');
+      throw new ApiRequestError(
+        'Too many requests. Please wait a moment before trying again.',
+        429,
+      );
     }
 
     // Safely extract the first validation error without crashing
     let firstError: string | null = null;
     const errorsObj = data.errors;
+    let parsedErrors: Record<string, string[]> | undefined;
 
     if (errorsObj && typeof errorsObj === 'object') {
-      const allErrors = Object.values(errorsObj as Record<string, unknown>).flat();
+      parsedErrors = errorsObj as Record<string, string[]>;
+      const allErrors = Object.values(parsedErrors).flat();
       const validError = allErrors.find((err): err is string => typeof err === 'string');
       firstError = validError ?? null;
     }
@@ -2419,6 +2532,7 @@ async function parseJsonEnvelope(
       response.status,
       typeof data.code === 'string' ? data.code : undefined,
       data.data,
+      parsedErrors,
     );
   }
 

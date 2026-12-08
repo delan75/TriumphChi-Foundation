@@ -36,6 +36,7 @@ export function UserFormPanel({
   const [employmentType, setEmploymentType] = useState(user?.profile?.employment_type ?? '');
   const [officeLocation, setOfficeLocation] = useState(user?.profile?.office_location ?? '');
   const [bio, setBio] = useState(user?.profile?.bio ?? '');
+  const [mustResetPassword, setMustResetPassword] = useState(Boolean(user?.must_reset_password));
   const [roles, setRoles] = useState<string[]>(user?.roles.map((role) => role.name) ?? []);
   const [directPermissions, setDirectPermissions] = useState<string[]>(
     user?.direct_permissions ?? [],
@@ -50,6 +51,7 @@ export function UserFormPanel({
       phone: phone || null,
       employee_number: employeeNumber || null,
       preferred_locale: locale,
+      must_reset_password: mustResetPassword,
       roles: canAssignAccess ? roles : undefined,
       direct_permissions: canAssignAccess ? directPermissions : undefined,
       profile: {
@@ -69,6 +71,7 @@ export function UserFormPanel({
       employeeNumber,
       employmentType,
       locale,
+      mustResetPassword,
       name,
       officeLocation,
       phone,
@@ -147,6 +150,25 @@ export function UserFormPanel({
             className="focus-ring mt-2 w-full rounded-md border border-ink-200 px-3 py-2 text-sm text-ink-900 outline-hidden"
           />
         </label>
+
+        <div className="rounded-md border border-amber-200 bg-amber-50/60 p-4">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={mustResetPassword}
+              onChange={(event) => setMustResetPassword(event.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded-sm border-ink-300 text-foundation-600 focus:ring-foundation-500"
+            />
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-ink-900">
+                {copy.form.forcePasswordReset}
+              </span>
+              <span className="mt-1 block text-xs leading-5 text-ink-600">
+                {copy.form.forcePasswordResetHelp}
+              </span>
+            </span>
+          </label>
+        </div>
 
         {canAssignAccess ? (
           <div className="grid gap-4 lg:grid-cols-2">

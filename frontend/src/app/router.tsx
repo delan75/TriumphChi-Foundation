@@ -1,12 +1,33 @@
-import { lazy, Suspense, useEffect } from 'react';
-import { createBrowserRouter, Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router-dom';
 import { AppShell } from './shell/AppShell';
+import { SessionExpiredNotice } from '../components/auth/SessionExpiredNotice';
+import { ForcedPasswordResetScreen } from '../components/staff/ForcedPasswordResetScreen';
 import { PageLoading } from '../components/ui/PageLoading';
 import { ScrollToTop } from '../components/ui/ScrollToTop';
 import { PublicPage } from '../features/public/PublicPage';
 import { NotFoundPage } from '../features/errors/NotFoundPage';
 import { LocaleRecoveryWrapper } from '../features/errors/LocaleRecoveryWrapper';
-import { buildAuthPath, isAuthenticated, resolvePostAuthPath } from '../lib/auth';
+import {
+  AUTH_SESSION_UPDATED_EVENT,
+  buildAuthPath,
+  getSessionExpiryRedirectTo,
+  isAuthenticated,
+  isSessionExpiryActive,
+  PASSWORD_RESET_REQUIRED_EVENT,
+  readStoredAuthUser,
+  resetSessionExpiryState,
+  resolvePostAuthPath,
+  SESSION_EXPIRED_EVENT,
+} from '../lib/auth';
+import { queryClient } from '../lib/queryClient';
 import { isLocale } from '../lib/i18n';
 import { buildLocalizedPath, resolveLocale, storeLocalePreference } from '../lib/localeRecovery';
 
@@ -180,13 +201,62 @@ function RootLocaleRedirect() {
 function LocaleRouteGate() {
   const { locale } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const activeLocale = isLocale(locale) ? locale : null;
+  const [expiredRedirectTo, setExpiredRedirectTo] = useState<string | null>(() =>
+    isSessionExpiryActive()
+      ? typeof getSessionExpiryRedirectTo === 'function'
+        ? getSessionExpiryRedirectTo()
+        : null
+      : null,
+  );
 
   useEffect(() => {
     if (activeLocale) {
       storeLocalePreference(activeLocale);
     }
   }, [activeLocale]);
+
+  useEffect(() => {
+    const handleSessionExpired = (event: Event) => {
+      const customEvent = event as CustomEvent<{ redirectTo?: string | null }>;
+      setExpiredRedirectTo(
+        customEvent.detail?.redirectTo ?? `${location.pathname}${location.search}${location.hash}`,
+      );
+    };
+
+    const handleSessionUpdated = () => {
+      setExpiredRedirectTo(null);
+    };
+
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    window.addEventListener(AUTH_SESSION_UPDATED_EVENT, handleSessionUpdated);
+
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+      window.removeEventListener(AUTH_SESSION_UPDATED_EVENT, handleSessionUpdated);
+    };
+  }, [location.hash, location.pathname, location.search]);
+
+  useEffect(() => {
+    if (expiredRedirectTo !== null && /^\/(?:en|fr)\/login(?:\/|\?|$)/.test(location.pathname)) {
+      if (typeof resetSessionExpiryState === 'function') {
+        resetSessionExpiryState();
+      }
+      setExpiredRedirectTo(null);
+    }
+  }, [expiredRedirectTo, location.pathname]);
+
+  const handleProceedToLogin = useCallback(() => {
+    const targetLocale = activeLocale ?? 'en';
+    const targetPath = buildAuthPath(targetLocale, 'login', expiredRedirectTo);
+    if (typeof resetSessionExpiryState === 'function') {
+      resetSessionExpiryState();
+    }
+    setExpiredRedirectTo(null);
+    queryClient.clear();
+    navigate(targetPath, { replace: true });
+  }, [activeLocale, expiredRedirectTo, navigate]);
 
   if (!activeLocale) {
     const recovery = resolveLocale(location.pathname);
@@ -203,6 +273,9 @@ function LocaleRouteGate() {
   return (
     <>
       <ScrollToTop />
+      {expiredRedirectTo !== null ? (
+        <SessionExpiredNotice locale={activeLocale} onProceedToLogin={handleProceedToLogin} />
+      ) : null}
       <Suspense fallback={<PageLoading />}>
         <Outlet />
       </Suspense>
@@ -227,11 +300,48 @@ function ProtectedStaffOutlet() {
   const { locale = 'en' } = useParams();
   const activeLocale = isLocale(locale) ? locale : 'en';
   const location = useLocation();
+  const [sessionExpiring, setSessionExpiring] = useState(() => isSessionExpiryActive());
+  const [storedUser, setStoredUser] = useState(() => readStoredAuthUser());
+
+  useEffect(() => {
+    const handleSessionExpired = () => setSessionExpiring(true);
+    const syncUser = () => {
+      setSessionExpiring(isSessionExpiryActive());
+      setStoredUser(readStoredAuthUser());
+    };
+
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    window.addEventListener(PASSWORD_RESET_REQUIRED_EVENT, syncUser);
+    window.addEventListener(AUTH_SESSION_UPDATED_EVENT, syncUser);
+
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+      window.removeEventListener(PASSWORD_RESET_REQUIRED_EVENT, syncUser);
+      window.removeEventListener(AUTH_SESSION_UPDATED_EVENT, syncUser);
+    };
+  }, []);
+
+  if (sessionExpiring) {
+    return null;
+  }
 
   if (!isAuthenticated()) {
     const requestedPath = `${location.pathname}${location.search}${location.hash}`;
 
     return <Navigate to={buildAuthPath(activeLocale, 'login', requestedPath)} replace />;
+  }
+
+  if (storedUser?.must_reset_password) {
+    return (
+      <ForcedPasswordResetScreen
+        locale={activeLocale}
+        user={storedUser}
+        onCompleted={(updatedUser) => {
+          setStoredUser(updatedUser);
+          void queryClient.invalidateQueries();
+        }}
+      />
+    );
   }
 
   return (

@@ -108,10 +108,15 @@ export function UserDetailPanel({
                 <p className="truncate text-lg font-black text-ink-900">{user.name}</p>
                 <p className="mt-1 text-sm text-ink-500">{user.email}</p>
               </div>
-              <StatusBadge
-                label={user.status_label ?? copy.statuses[user.status] ?? user.status}
-                tone={userStatusTone(user.status)}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge
+                  label={user.status_label ?? copy.statuses[user.status] ?? user.status}
+                  tone={userStatusTone(user.status)}
+                />
+                {user.must_reset_password ? (
+                  <StatusBadge label={copy.labels.passwordResetRequired} tone="warning" />
+                ) : null}
+              </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               {user.permissions_context.can_update ? (
@@ -212,6 +217,14 @@ export function UserDetailPanel({
                   value={formatUserDate(user.last_login_at, locale)}
                 />
                 <KeyValue label={copy.labels.sessions} value={String(user.sessions?.length ?? 0)} />
+                <KeyValue
+                  label={copy.labels.passwordResetRequired}
+                  value={user.must_reset_password ? copy.labels.required : copy.labels.notRequired}
+                />
+                <KeyValue
+                  label={copy.labels.passwordChangedAt}
+                  value={formatUserDate(user.password_changed_at, locale)}
+                />
                 <KeyValue
                   label={copy.detail.providers}
                   value={

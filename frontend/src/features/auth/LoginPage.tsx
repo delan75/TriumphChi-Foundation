@@ -10,6 +10,7 @@ import { PasswordField } from '../../components/ui/PasswordField';
 import { GoogleAuthButton, SocialAuthButton } from '../../components/ui/GoogleAuthButton';
 import {
   buildAuthPath,
+  resetSessionExpiryState,
   resolvePostAuthPath,
   sanitizeRedirectTo,
   storeAuthSession,
@@ -35,6 +36,9 @@ export function LoginPage({ locale, redirectTo }: LoginPageProps) {
   const redirectTarget = redirectTo ?? searchParams.get('redirectTo');
 
   useEffect(() => {
+    if (typeof resetSessionExpiryState === 'function') {
+      resetSessionExpiryState();
+    }
     const error = searchParams.get('error');
     const verified = searchParams.get('verified');
 
