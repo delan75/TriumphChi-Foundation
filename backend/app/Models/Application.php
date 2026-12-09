@@ -82,12 +82,16 @@ class Application extends Model
 
     public function statusHistory()
     {
-        return $this->hasMany(ApplicationStatusHistory::class)->orderByDesc('changed_at');
+        return $this->hasMany(ApplicationStatusHistory::class)
+            ->orderByDesc('changed_at')
+            ->orderByDesc('id');
     }
 
     public function notes()
     {
-        return $this->hasMany(ApplicationNote::class)->orderByDesc('created_at');
+        return $this->hasMany(ApplicationNote::class)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
     }
 
     public function steps()
