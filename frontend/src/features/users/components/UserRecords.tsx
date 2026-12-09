@@ -64,10 +64,15 @@ export function UserRecords({
                 <p className="truncate text-sm font-black text-ink-900">{user.name}</p>
                 <p className="mt-1 truncate text-xs text-ink-500">{user.email}</p>
               </div>
-              <StatusBadge
-                label={user.status_label ?? copy.statuses[user.status] ?? user.status}
-                tone={userStatusTone(user.status)}
-              />
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                <StatusBadge
+                  label={user.status_label ?? copy.statuses[user.status] ?? user.status}
+                  tone={userStatusTone(user.status)}
+                />
+                {user.must_reset_password ? (
+                  <StatusBadge label={copy.labels.passwordResetRequired} tone="warning" />
+                ) : null}
+              </div>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
               <Compact
@@ -146,10 +151,15 @@ export function UserRecords({
                   <p className="mt-1 text-xs">{user.profile?.position ?? '-'}</p>
                 </td>
                 <td className="px-4 py-4">
-                  <StatusBadge
-                    label={user.status_label ?? copy.statuses[user.status] ?? user.status}
-                    tone={userStatusTone(user.status)}
-                  />
+                  <div className="flex flex-col items-start gap-1.5">
+                    <StatusBadge
+                      label={user.status_label ?? copy.statuses[user.status] ?? user.status}
+                      tone={userStatusTone(user.status)}
+                    />
+                    {user.must_reset_password ? (
+                      <StatusBadge label={copy.labels.passwordResetRequired} tone="warning" />
+                    ) : null}
+                  </div>
                 </td>
                 <td className="px-4 py-4 text-sm text-ink-600">
                   {formatUserDate(user.last_login_at, locale)}

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
+import { BrandLogo } from '../../components/ui/BrandLogo';
 import { GivingChannels } from '../../components/public/GivingChannels';
 import { getPageByKey, publicNavigation } from '../../content/publicPages';
 import { Locale, t } from '../../lib/i18n';
@@ -16,9 +17,10 @@ export function PublicFooter({ locale }: PublicFooterProps) {
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.2fr_1fr] lg:px-8">
         <div>
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-md bg-white text-foundation-900">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-            </span>
+            <BrandLogo
+              as="span"
+              fallbackClassName="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-white text-foundation-900"
+            />
             <div>
               <p className="text-sm font-bold">{t(locale, 'appName')}</p>
               <p className="text-sm text-foundation-100">{t(locale, 'operationsSubtitle')}</p>

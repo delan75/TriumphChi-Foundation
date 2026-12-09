@@ -158,6 +158,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::get('me', [AuthController::class, 'me'])
                 ->middleware('account.active')
                 ->name('me');
+            Route::match(['post', 'put'], 'password', [AuthController::class, 'changePassword'])
+                ->middleware(['account.active', 'throttle:5,1'])
+                ->name('password.update');
             Route::post('logout', [AuthController::class, 'logout'])->name('logout');
             Route::post('logout-all', [AuthController::class, 'logoutAll'])->name('logout-all');
         });
@@ -180,7 +183,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->name('facebook.callback');
 
         // ── Provider management (authenticated) ───────────────────────────────
-        Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
+        Route::middleware(['auth:sanctum', 'account.active', 'password.reset.completed'])->group(function () {
             Route::get('social/providers', [SocialiteController::class, 'listProviders'])
                 ->name('social.providers');
             Route::delete('social/{provider}', [SocialiteController::class, 'unlinkProvider'])
@@ -189,7 +192,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         });
     });
 
-    Route::middleware(['auth:sanctum', 'account.active', SetLocale::class])->group(function () {
+    Route::middleware(['auth:sanctum', 'account.active', 'password.reset.completed', SetLocale::class])->group(function () {
         Route::get('dashboard/summary', DashboardSummaryController::class)
             ->name('dashboard.summary');
 

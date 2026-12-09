@@ -1,13 +1,11 @@
 import { defaultLocale, isLocale, Locale } from './i18n';
 
 const LOCALE_STORAGE_KEY = 'triumphchi.locale';
-const USER_STORAGE_KEY = 'triumphchi.user';
 const LOCALE_COOKIE_NAME = 'locale';
 
 export interface LocaleRecoveryResult {
   locale: Locale;
-  source:
-    'url' | 'user-profile' | 'local-storage' | 'cookie' | 'session-storage' | 'browser' | 'default';
+  source: 'url' | 'local-storage' | 'cookie' | 'session-storage' | 'browser' | 'default';
 }
 
 export function resolveLocale(pathname: string): LocaleRecoveryResult {
@@ -19,11 +17,7 @@ export function resolveLocale(pathname: string): LocaleRecoveryResult {
     return { locale: firstSegment, source: 'url' };
   }
 
-  // Try user profile (for authenticated users)
-  const userLocale = getUserProfileLocale();
-  if (userLocale) {
-    return { locale: userLocale, source: 'user-profile' };
-  }
+  // Check persisted browser storage before falling back to browser defaults
 
   // Try stored locale preference
   const storedLocale = getStoredLocale();
@@ -79,32 +73,6 @@ export function storeLocalePreference(locale: Locale): void {
   } catch {
     // Silent fail
   }
-}
-
-function getUserProfileLocale(): Locale | null {
-  try {
-    const userStr = localStorage.getItem(USER_STORAGE_KEY);
-    if (!userStr) return null;
-
-    const parsed: unknown = JSON.parse(userStr);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return null;
-    }
-
-    const user = parsed as Record<string, unknown>;
-    const preferredLocale = user['preferred_locale'];
-    if (typeof preferredLocale === 'string' && isLocale(preferredLocale)) {
-      return preferredLocale;
-    }
-
-    const locale = user['locale'];
-    if (typeof locale === 'string' && isLocale(locale)) {
-      return locale;
-    }
-  } catch {
-    // Silent fail
-  }
-  return null;
 }
 
 function getStoredLocale(): Locale | null {

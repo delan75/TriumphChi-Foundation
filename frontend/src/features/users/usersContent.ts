@@ -85,6 +85,8 @@ export interface UsersCopy {
     employmentType: string;
     officeLocation: string;
     bio: string;
+    forcePasswordReset: string;
+    forcePasswordResetHelp: string;
     roles: string;
     directPermissions: string;
   };
@@ -102,6 +104,10 @@ export interface UsersCopy {
     lastLogin: string;
     sessions: string;
     created: string;
+    passwordResetRequired: string;
+    passwordChangedAt: string;
+    required: string;
+    notRequired: string;
   };
   statuses: Record<string, string>;
 }
@@ -193,6 +199,9 @@ export const usersContent: Record<Locale, UsersCopy> = {
       employmentType: 'Employment type',
       officeLocation: 'Office location',
       bio: 'Profile note',
+      forcePasswordReset: 'Force user to reset password on next login',
+      forcePasswordResetHelp:
+        'When enabled, workspace access is restricted until the user sets a new password.',
       roles: 'Roles',
       directPermissions: 'Direct permissions',
     },
@@ -210,6 +219,10 @@ export const usersContent: Record<Locale, UsersCopy> = {
       lastLogin: 'Last login',
       sessions: 'Sessions',
       created: 'Created',
+      passwordResetRequired: 'Password reset required',
+      passwordChangedAt: 'Last password change',
+      required: 'Required on next login',
+      notRequired: 'Not required',
     },
     statuses: {
       invited: 'Invited',
@@ -309,6 +322,10 @@ export const usersContent: Record<Locale, UsersCopy> = {
       employmentType: 'Type d emploi',
       officeLocation: 'Localisation',
       bio: 'Note de profil',
+      forcePasswordReset:
+        "Forcer l'utilisateur a reinitialiser son mot de passe a la prochaine connexion",
+      forcePasswordResetHelp:
+        "Lorsque cette option est activee, l'acces a l'espace de travail est bloque jusqu'au changement de mot de passe.",
       roles: 'Roles',
       directPermissions: 'Permissions directes',
     },
@@ -326,6 +343,10 @@ export const usersContent: Record<Locale, UsersCopy> = {
       lastLogin: 'Derniere connexion',
       sessions: 'Sessions',
       created: 'Cree',
+      passwordResetRequired: 'Reinitialisation requise',
+      passwordChangedAt: 'Dernier changement de mot de passe',
+      required: 'Requise a la prochaine connexion',
+      notRequired: 'Non requise',
     },
     statuses: {
       invited: 'Invite',

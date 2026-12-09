@@ -74,6 +74,12 @@ class UserManagementController extends Controller
                 'registration_source' => 'staff_user_management',
             ]);
 
+            if (array_key_exists('must_reset_password', $data)) {
+                $user->forceFill([
+                    'must_reset_password' => (bool) $data['must_reset_password'],
+                ])->save();
+            }
+
             $user->authProviders()->firstOrCreate(
                 ['provider' => 'local'],
                 ['linked_at' => now()],
@@ -86,6 +92,7 @@ class UserManagementController extends Controller
                 'target_user_id' => $user->id,
                 'target_user_uuid' => $user->uuid,
                 'status' => $user->status,
+                'must_reset_password' => (bool) $user->must_reset_password,
                 'roles' => $data['roles'] ?? [],
                 'direct_permissions' => $data['direct_permissions'] ?? [],
             ]);
@@ -104,13 +111,19 @@ class UserManagementController extends Controller
         $data = $request->validated();
 
         DB::transaction(function () use ($data, $request, $user): void {
-            $user->forceFill(collect($data)->only([
+            $updates = collect($data)->only([
                 'name',
                 'email',
                 'phone',
                 'employee_number',
                 'preferred_locale',
-            ])->all())->save();
+            ])->all();
+
+            if (array_key_exists('must_reset_password', $data)) {
+                $updates['must_reset_password'] = (bool) $data['must_reset_password'];
+            }
+
+            $user->forceFill($updates)->save();
 
             if (array_key_exists('profile', $data)) {
                 $this->syncProfile($user, $data['profile'] ?? []);

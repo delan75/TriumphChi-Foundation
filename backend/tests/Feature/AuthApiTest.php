@@ -759,6 +759,74 @@ class AuthApiTest extends TestCase
         $this->assertNull($user->fresh()->last_login_at);
     }
 
+    public function test_login_and_oauth_issue_httponly_cookie_and_logout_expires_cookie(): void
+    {
+        $user = $this->createUserWithPermissions();
+        $cookieName = (string) config('auth_security.cookie_name', 'triumphchi_access_token');
+
+        $loginResponse = $this->postJson('/api/v1/auth/login', [
+            'email' => $user->email,
+            'password' => 'secret-password',
+            'device_name' => 'Browser Session',
+        ])->assertOk();
+
+        $token = $loginResponse->json('token.access_token');
+        $authCookie = collect($loginResponse->headers->getCookies())
+            ->first(fn ($cookie) => $cookie->getName() === $cookieName);
+
+        $this->assertNotNull($authCookie);
+        $this->assertSame($token, $authCookie->getValue());
+        $this->assertTrue($authCookie->isHttpOnly());
+        $this->assertSame('lax', strtolower((string) $authCookie->getSameSite()));
+
+        // Read-only API calls authenticate via the HttpOnly cookie without a Bearer header
+        $this->withCredentials()
+            ->withUnencryptedCookie($cookieName, $token)
+            ->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.email', $user->email);
+
+        // State-changing cookie-only calls require X-Requested-With: XMLHttpRequest (CSRF defense)
+        $this->withCredentials()
+            ->withUnencryptedCookie($cookieName, $token)
+            ->postJson('/api/v1/auth/logout')
+            ->assertForbidden();
+
+        $logoutResponse = $this->withCredentials()
+            ->withUnencryptedCookie($cookieName, $token)
+            ->withHeader('X-Requested-With', 'XMLHttpRequest')
+            ->postJson('/api/v1/auth/logout')
+            ->assertOk();
+
+        $expiredCookie = collect($logoutResponse->headers->getCookies())
+            ->first(fn ($cookie) => $cookie->getName() === $cookieName);
+
+        $this->assertNotNull($expiredCookie);
+        $this->assertSame('', $expiredCookie->getValue());
+        $this->assertLessThanOrEqual(time(), $expiredCookie->getExpiresTime());
+
+        $this->app['auth']->forgetGuards();
+
+        $this->withCredentials()
+            ->withUnencryptedCookie($cookieName, $token)
+            ->getJson('/api/v1/auth/me')
+            ->assertUnauthorized();
+
+        // OAuth exchange also sets the HttpOnly auth cookie
+        $oauthCode = app(\App\Services\OAuthLoginCodeService::class)->create($user, 'google', request());
+        $oauthResponse = $this->postJson('/api/v1/auth/oauth/exchange', [
+            'code' => $oauthCode,
+            'device_name' => 'web-client',
+        ])->assertOk();
+
+        $oauthCookie = collect($oauthResponse->headers->getCookies())
+            ->first(fn ($cookie) => $cookie->getName() === $cookieName);
+
+        $this->assertNotNull($oauthCookie);
+        $this->assertSame($oauthResponse->json('token.access_token'), $oauthCookie->getValue());
+        $this->assertTrue($oauthCookie->isHttpOnly());
+    }
+
     private function mockGoogleUser(array $attributes = []): void
     {
         $provider = \Mockery::mock();

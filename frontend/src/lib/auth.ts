@@ -1,33 +1,106 @@
 import { Locale } from './i18n';
 import type { AuthResponse, AuthUser } from './api';
 
-const AUTH_TOKEN_KEYS = ['auth_token', 'token'] as const;
-const AUTH_EXPIRES_AT_KEY = 'auth_token_expires_at';
+const LEGACY_STORAGE_KEYS = [
+  'auth_token',
+  'token',
+  'auth_token_expires_at',
+  'triumphchi.user',
+  'triumphchi.user_meta',
+] as const;
+const AUTH_AUTHENTICATED_KEY = 'triumphchi.authenticated';
 
-export function isAuthenticated(): boolean {
+export const AUTH_SESSION_UPDATED_EVENT = 'triumphchi:auth-session-updated';
+export const SESSION_EXPIRED_EVENT = 'triumphchi:auth-session-expired';
+export const PASSWORD_RESET_REQUIRED_EVENT = 'triumphchi:password-reset-required';
+
+let inMemoryAccessToken: string | null = null;
+let inMemoryAuthUser: AuthUser | null = null;
+let sessionExpiryActive = false;
+let sessionExpiryRedirectTo: string | null = null;
+
+function dispatchAuthEvent<T = undefined>(eventName: string, detail?: T): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  window.dispatchEvent(
+    detail === undefined ? new CustomEvent(eventName) : new CustomEvent(eventName, { detail }),
+  );
+}
+
+function clearLegacySensitiveStorage(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  for (const key of LEGACY_STORAGE_KEYS) {
+    window.localStorage.removeItem(key);
+  }
+}
+
+export function getInMemoryAccessToken(): string | null {
+  return inMemoryAccessToken;
+}
+
+export function isSessionExpiryActive(): boolean {
+  return sessionExpiryActive;
+}
+
+export function getSessionExpiryRedirectTo(): string | null {
+  return sessionExpiryRedirectTo;
+}
+
+export function resetSessionExpiryState(): void {
+  sessionExpiryActive = false;
+  sessionExpiryRedirectTo = null;
+}
+
+export function notifySessionExpired(redirectTo?: string): boolean {
   if (typeof window === 'undefined') {
     return false;
   }
 
+  if (sessionExpiryActive) {
+    return false;
+  }
+
+  const targetRedirect =
+    redirectTo ?? `${window.location.pathname}${window.location.search}${window.location.hash}`;
+
+  sessionExpiryActive = true;
+  sessionExpiryRedirectTo = targetRedirect;
+  clearAuthSession({ preserveExpiryState: true });
+  dispatchAuthEvent(SESSION_EXPIRED_EVENT, { redirectTo: targetRedirect });
+  return true;
+}
+
+export function notifyPasswordResetRequired(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  if (inMemoryAuthUser && !inMemoryAuthUser.must_reset_password) {
+    inMemoryAuthUser = {
+      ...inMemoryAuthUser,
+      must_reset_password: true,
+    };
+  }
+
+  dispatchAuthEvent(PASSWORD_RESET_REQUIRED_EVENT);
+}
+
+export function isAuthenticated(): boolean {
+  if (typeof window === 'undefined' || sessionExpiryActive) {
+    return false;
+  }
+
+  if (inMemoryAccessToken) {
+    return true;
+  }
+
   try {
-    const hasToken = AUTH_TOKEN_KEYS.some((key) => {
-      const token = window.localStorage.getItem(key);
-      return typeof token === 'string' && token.length > 0;
-    });
-
-    if (!hasToken) {
-      return false;
-    }
-
-    const expiresAt = window.localStorage.getItem(AUTH_EXPIRES_AT_KEY);
-
-    if (!expiresAt) {
-      return true;
-    }
-
-    const expiresAtTime = Date.parse(expiresAt);
-
-    return Number.isFinite(expiresAtTime) && expiresAtTime > Date.now();
+    return window.localStorage.getItem(AUTH_AUTHENTICATED_KEY) === 'true';
   } catch {
     return false;
   }
@@ -38,53 +111,67 @@ export function storeAuthSession(response: AuthResponse): boolean {
     return false;
   }
 
-  window.localStorage.setItem('triumphchi.authenticated', 'true');
-  window.localStorage.setItem('triumphchi.user', JSON.stringify(response.user));
-  window.localStorage.setItem('auth_token', response.token.access_token);
+  resetSessionExpiryState();
+  inMemoryAccessToken = response.token.access_token;
+  inMemoryAuthUser = response.user ?? null;
 
-  if (response.token.expires_at) {
-    window.localStorage.setItem(AUTH_EXPIRES_AT_KEY, response.token.expires_at);
-  } else {
-    window.localStorage.removeItem(AUTH_EXPIRES_AT_KEY);
+  try {
+    clearLegacySensitiveStorage();
+    window.localStorage.setItem(AUTH_AUTHENTICATED_KEY, 'true');
+  } catch {
+    // Ignore storage quota / private mode failures; in-memory session remains active.
   }
 
+  dispatchAuthEvent(AUTH_SESSION_UPDATED_EVENT);
   return true;
 }
 
-export function clearAuthSession(): void {
+export function updateStoredAuthUser(user: AuthUser | null): void {
   if (typeof window === 'undefined') {
     return;
   }
 
-  window.localStorage.removeItem('triumphchi.authenticated');
-  window.localStorage.removeItem('triumphchi.user');
-  window.localStorage.removeItem('auth_token');
-  window.localStorage.removeItem('token');
-  window.localStorage.removeItem(AUTH_EXPIRES_AT_KEY);
+  inMemoryAuthUser = user;
+
+  try {
+    clearLegacySensitiveStorage();
+  } catch {
+    // Ignore storage access errors.
+  }
+
+  dispatchAuthEvent(AUTH_SESSION_UPDATED_EVENT);
+}
+
+export function clearAuthSession(options?: { preserveExpiryState?: boolean }): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  if (!options?.preserveExpiryState) {
+    resetSessionExpiryState();
+  }
+
+  inMemoryAccessToken = null;
+  inMemoryAuthUser = null;
+
+  try {
+    window.localStorage.removeItem(AUTH_AUTHENTICATED_KEY);
+    clearLegacySensitiveStorage();
+  } catch {
+    // Ignore storage access errors.
+  }
+
+  if (!options?.preserveExpiryState) {
+    dispatchAuthEvent(AUTH_SESSION_UPDATED_EVENT);
+  }
 }
 
 export function readStoredAuthUser(): AuthUser | null {
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || !isAuthenticated()) {
     return null;
   }
 
-  try {
-    const payload = window.localStorage.getItem('triumphchi.user');
-
-    if (!payload) {
-      return null;
-    }
-
-    const parsed = JSON.parse(payload) as AuthUser | null;
-
-    if (!parsed || typeof parsed !== 'object') {
-      return null;
-    }
-
-    return parsed;
-  } catch {
-    return null;
-  }
+  return inMemoryAuthUser;
 }
 
 export function buildAuthPath(
