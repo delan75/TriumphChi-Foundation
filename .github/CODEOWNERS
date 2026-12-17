@@ -1,0 +1,11 @@
+# The delivery pipeline and the server rules it publishes. A change here can
+# alter what reaches staging and production, or who can deploy, so it needs the
+# repository admin's review. Enforced by "Require review from Code Owners" in
+# .github/rulesets/dev.json.
+
+/.github/                    @delan75
+/deploy/                     @delan75
+/backend/public/.htaccess    @delan75
+/frontend/public/.htaccess   @delan75
+/frontend/.env.production    @delan75
+/frontend/.env.staging       @delan75

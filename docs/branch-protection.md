@@ -2,70 +2,52 @@
 
 ## Goal
 
-Production merges should require automated checks and pull request review.
+Every change reaches `dev` through a reviewed pull request with passing checks. Only `dev` is released to `main`, and only repository admins merge into `main`. Merging into `dev` deploys staging and merging into `main` deploys production (see [Deployment](deployment.md)), so these rules also decide what can be deployed.
 
-## Required Branch Rules
+The repository is public. Pull requests from forks run CI without deployment secrets.
+
+## Rulesets
+
+The rules are GitHub rulesets. The JSON in [.github/rulesets](../.github/rulesets) can be applied with `gh api -X POST repos/delan75/TriumphChi-Foundation/rulesets --input <file>`, or imported in **Settings → Rules → Rulesets**.
 
 ### `main`
 
-Protect `main` with:
+`protect-main` (already active) applies to the default branch:
 
-- Require a pull request before merging.
-- Require at least one approval.
-- Dismiss stale approvals when new commits are pushed.
-- Require conversation resolution.
-- Require status checks to pass before merging.
-- Require branches to be up to date before merging.
-- Restrict force pushes.
-- Restrict branch deletion.
+- Only bypass actors (admins) can update `main`, create it, or delete it.
+- Force pushes are blocked.
+- CodeQL results must have no high or critical security alerts and no errors.
+- Copilot code review runs on every push.
 
-Required checks:
+`main-release-gates` ([main-release-gates.json](../.github/rulesets/main-release-gates.json)) adds:
 
-- `backend-tests`
-- `codeql-js-ts`
+- A pull request with one approval. Stale approvals are dismissed and conversations must be resolved.
+- Required checks: `release-source`, `backend-tests`, `Frontend Tests`, `Analyze (actions)`, `Analyze (javascript-typescript)`.
+
+`release-source` fails unless the pull request comes from this repository's `dev` branch.
 
 ### `dev`
 
-Protect `dev` with:
+`protect-dev` ([dev.json](../.github/rulesets/dev.json)):
 
-- Require a pull request before merging.
-- Require status checks to pass before merging.
-- Require conversation resolution.
+- A pull request for every change; no direct pushes, force pushes or deletion.
+- Code owner review for the files in [CODEOWNERS](../.github/CODEOWNERS): workflows, deploy scripts, `.htaccess` files and frontend build environments. Other changes need no approval.
+- Conversations must be resolved.
+- Required checks: `backend-tests`, `Frontend Tests`, `Analyze (actions)`, `Analyze (javascript-typescript)`.
 
-Required checks:
+## Checks
 
-- `backend-tests`
-- `codeql-js-ts`
+| Check | Workflow | Runs on |
+|---|---|---|
+| `backend-tests` | [Backend CI](../.github/workflows/backend-ci.yml) | pull requests; pushes through Deploy |
+| `Frontend Tests` | [Frontend CI](../.github/workflows/frontend-ci.yml) | pull requests; pushes through Deploy |
+| `Analyze (actions)`, `Analyze (javascript-typescript)` | [CodeQL](../.github/workflows/codeql.yml) | pull requests, pushes, weekly |
+| `release-source` | [Release Guard](../.github/workflows/release-guard.yml) | pull requests into `main` |
 
-## Automated Workflows
+Backend CI validates Composer configuration, audits dependencies, checks Laravel Pint formatting on the PHP files the change touches, and runs the test suite on PHP 8.3. Frontend CI audits dependencies, then runs lint, type checks, formatting and Playwright browser tests.
 
-Backend CI runs on pull requests and pushes to `dev` and `main`.
+PHP code is covered by the dependency audit and the backend tests. CodeQL does not analyze PHP in this repository.
 
-It checks:
+## Merge standard
 
-- Composer configuration
-- Dependency installation
-- Backend dependency advisories with `composer audit`
-- Laravel Pint formatting in check mode for changed backend PHP files
-- Backend test suite
-
-CodeQL runs on pull requests, pushes, and a weekly schedule.
-
-It checks:
-
-- JavaScript and TypeScript security issues
-- JavaScript and TypeScript quality issues
-
-The repository is private, so GitHub code-scanning upload requires GitHub Advanced Security. Until Advanced Security is enabled, the CodeQL workflow runs in SARIF artifact mode:
-
-- The `codeql-js-ts` check must pass before merge.
-- SARIF results are attached to the workflow run as `codeql-js-ts-sarif`.
-- After Advanced Security is enabled, change the CodeQL analyze step from `upload: never` to `upload: always` and restore `security-events: write`.
-
-PHP backend security is currently covered by Composer dependency auditing and backend tests. CodeQL supports PHP, but PHP analysis is not enabled in this repository's CodeQL workflow at this time.
-
-## Merge Standard
-
-No feature branch should merge into `dev` or `main` when required checks are failing.
-
-`main` should receive changes through release pull requests only.
+Nothing merges into `dev` or `main` while a required check is failing. `main` receives changes only through release pull requests from `dev`.

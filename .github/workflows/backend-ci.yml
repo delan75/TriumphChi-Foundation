@@ -1,14 +1,14 @@
 name: Backend CI
 
+# Pull requests run this directly. Pushes to dev and main run it through
+# deploy.yml, which calls it before building a release.
+
 on:
   pull_request:
     branches:
       - dev
       - main
-  push:
-    branches:
-      - dev
-      - main
+  workflow_call:
 
 permissions:
   contents: read
@@ -24,12 +24,17 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The formatting check diffs against the base commit, which a shallow clone lacks.
+          fetch-depth: 0
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
-          php-version: "8.2"
+          # Matches the PHP version serving api.triumphchi.org.
+          php-version: "8.3"
           coverage: none
           extensions: mbstring, pdo_sqlite, sqlite3
 
@@ -44,23 +49,34 @@ jobs:
 
       - name: Check formatting on changed PHP files
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE_SHA="${{ github.event.pull_request.base.sha }}"
-            HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            # Three dots: only what the pull request changes, not what landed on its base since.
+            RANGE="$PR_BASE_SHA...$PR_HEAD_SHA"
+          elif git rev-parse --verify --quiet "${PUSH_BEFORE_SHA:-0}^{commit}" > /dev/null; then
+            RANGE="$PUSH_BEFORE_SHA..$GITHUB_SHA"
           else
-            BASE_SHA="${{ github.event.before }}"
-            HEAD_SHA="${{ github.sha }}"
+            # New branch or rewritten history: compare with the parent commit.
+            RANGE="$GITHUB_SHA^..$GITHUB_SHA"
           fi
 
-          mapfile -t FILES < <(git diff --name-only --diff-filter=ACMRT "$BASE_SHA" "$HEAD_SHA" -- "backend/**/*.php" | sed "s#^backend/##")
+          # A command substitution, unlike process substitution, fails the step when git fails.
+          CHANGED="$(git diff --name-only --diff-filter=ACMRT "$RANGE" -- 'backend/*.php')"
+          mapfile -t FILES < <(printf '%s\n' "$CHANGED" | sed -n 's#^backend/##p')
 
           if [ "${#FILES[@]}" -eq 0 ]; then
-            echo "No changed backend PHP files to format-check."
+            echo "No changed backend PHP files to format-check in $RANGE."
             exit 0
           fi
 
-
+          echo "Checking ${#FILES[@]} changed PHP file(s) in $RANGE."
           vendor/bin/pint --test "${FILES[@]}"
 
       - name: Run backend tests

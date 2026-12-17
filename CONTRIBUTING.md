@@ -36,6 +36,8 @@ All feature work must be reviewed through a pull request.
 - Include test notes, screenshots, or API examples where useful
 - Do not open feature PRs directly against `main`
 
+Merging into `dev` deploys to staging, and merging a release PR into `main` deploys to production. See [Deployment](docs/deployment.md).
+
 ## Commit Messages
 
 Use clear, straight-forward commit messages.
