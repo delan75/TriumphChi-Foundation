@@ -16,6 +16,7 @@ export const beneficiariesContent = {
     },
     filters: {
       search: 'Search beneficiaries',
+      toggle: 'Filters',
       searchPlaceholder: 'Name, reference, school, guardian, region, application ID',
       status: 'Status',
       funding: 'Funding',
@@ -144,6 +145,7 @@ export const beneficiariesContent = {
     },
     filters: {
       search: 'Rechercher des bénéficiaires',
+      toggle: 'Filtres',
       searchPlaceholder: 'Nom, référence, école, tuteur, région, numéro de demande',
       status: 'Statut',
       funding: 'Financement',

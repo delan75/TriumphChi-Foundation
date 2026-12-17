@@ -10,6 +10,7 @@ import { cn } from '../ui/cn';
 interface StaffCommandSearchProps {
   locale: Locale;
   placeholder: string;
+  shortLabel: string;
   emptyText: string;
   shortQueryText: string;
   recentLabel: string;
@@ -24,6 +25,7 @@ const RECENT_SEARCHES_KEY = 'triumphchi.dashboard.recent-searches';
 export function StaffCommandSearch({
   locale,
   placeholder,
+  shortLabel,
   emptyText,
   shortQueryText,
   recentLabel,
@@ -149,25 +151,19 @@ export function StaffCommandSearch({
 
   return (
     <>
+      {/* One search bar at every width: it takes the free header space, with a short label on phones. */}
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="focus-ring hidden h-11 w-full max-w-2xl items-center gap-3 rounded-md border border-ink-100 bg-ink-50 px-4 text-left text-sm text-ink-500 transition hover:border-foundation-100 hover:bg-white lg:flex"
+        aria-haspopup="dialog"
+        className="focus-ring flex h-11 w-full min-w-0 max-w-2xl items-center gap-2 rounded-md border border-ink-100 bg-ink-50 px-2.5 text-left text-sm text-ink-500 transition hover:border-foundation-100 hover:bg-white sm:gap-3 sm:px-4"
       >
-        <Search className="h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">{placeholder}</span>
-        <span className="inline-flex min-h-7 items-center rounded-md border border-ink-100 bg-white px-2 text-xs font-semibold text-ink-500">
+        <Search className="h-4 w-4 shrink-0 text-ink-500" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate sm:hidden">{shortLabel}</span>
+        <span className="hidden min-w-0 flex-1 truncate sm:block">{placeholder}</span>
+        <span className="hidden min-h-7 items-center rounded-md border border-ink-100 bg-white px-2 text-xs font-semibold text-ink-500 lg:inline-flex">
           <Command className="mr-1 h-3.5 w-3.5" aria-hidden="true" />K
         </span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="focus-ring inline-flex h-11 w-11 items-center justify-center rounded-md border border-ink-100 bg-white text-ink-700 transition hover:bg-ink-50 lg:hidden"
-        aria-label={placeholder}
-      >
-        <Search className="h-4 w-4" aria-hidden="true" />
       </button>
 
       {open ? (
@@ -182,6 +178,7 @@ export function StaffCommandSearch({
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={placeholder}
+                aria-label={placeholder}
                 className="min-h-11 flex-1 border-0 p-0 text-sm text-ink-900 placeholder:text-ink-400 focus:outline-hidden"
               />
               {query ? (

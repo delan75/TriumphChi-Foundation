@@ -22,6 +22,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { ChangePasswordForm } from '../../components/staff/ChangePasswordForm';
 import { DashboardPanel } from '../../components/staff/DashboardPanel';
+import { KpiCard, KpiGrid, formatKpiCount } from '../../components/staff/KpiCard';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { cn } from '../../components/ui/cn';
 import {
@@ -309,26 +310,18 @@ function OverviewTab({
         </DashboardPanel>
 
         <DashboardPanel title={copy.sections.quickStats}>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiGrid className="xl:grid-cols-4">
             {stats.map((stat) => (
-              <article
+              <KpiCard
                 key={stat.label}
-                className="profile-stat-card rounded-md border border-l-4 p-4 shadow-xs"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="profile-stat-label text-xs font-bold uppercase">{stat.label}</p>
-                    <p className="profile-stat-value mt-2 text-2xl font-black tabular-nums">
-                      {stat.value}
-                    </p>
-                  </div>
-                  <div className="profile-stat-icon grid h-10 w-10 shrink-0 place-items-center rounded-md">
-                    <stat.icon className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                </div>
-              </article>
+                label={stat.label}
+                value={formatKpiCount(stat.value, locale)}
+                icon={stat.icon}
+                tone="profile-stat-icon"
+                className="profile-stat-card border-l-4"
+              />
             ))}
-          </div>
+          </KpiGrid>
         </DashboardPanel>
       </div>
 
@@ -693,14 +686,14 @@ function ProfileLoadingState({ copy }: { copy: StaffProfileCopy }) {
       </header>
 
       <DashboardPanel title={copy.loadingTitle} description={copy.loadingDescription}>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiGrid className="xl:grid-cols-4">
           {Array.from({ length: 4 }, (_, index) => (
             <div key={index} className="rounded-md border border-ink-100 bg-white p-4 shadow-xs">
               <div className="loading-line w-24" />
               <div className="loading-line mt-4 w-16" />
             </div>
           ))}
-        </div>
+        </KpiGrid>
       </DashboardPanel>
     </section>
   );

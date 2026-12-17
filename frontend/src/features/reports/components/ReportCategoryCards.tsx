@@ -10,6 +10,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
+import { KpiGrid } from '../../../components/staff/KpiCard';
 import { cn } from '../../../components/ui/cn';
 import type { ReportCategory, ReportCategoryKey, ReportsCopy } from '../reportsContent';
 
@@ -42,55 +43,64 @@ export function ReportCategoryCards({
     return null;
   }
 
+  const total = categories.reduce((sum, category) => sum + category.available, 0);
+
   return (
-    <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
+    <KpiGrid className="min-w-0 md:grid-cols-3 2xl:grid-cols-5">
       <button
         type="button"
         onClick={() => onSelect('all')}
-        className={cn(
-          'focus-ring rounded-md border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-xs',
-          activeCategory === 'all'
-            ? 'border-foundation-200 bg-foundation-50'
-            : 'border-ink-100 bg-white hover:border-foundation-100',
-        )}
+        aria-pressed={activeCategory === 'all'}
+        className={cardClass(activeCategory === 'all')}
       >
-        <p className="text-xs font-bold uppercase text-ink-400">{copy.filters.all}</p>
-        <p className="mt-2 text-3xl font-black text-ink-950">
-          {categories.reduce((total, category) => total + category.available, 0)}
+        <div className="flex items-start justify-between gap-2">
+          <p className="min-w-0 text-xs font-bold uppercase text-ink-500 wrap-break-word">
+            {copy.filters.all}
+          </p>
+          <p className="shrink-0 text-xl font-black tabular-nums text-ink-950 sm:text-2xl">
+            {total}
+          </p>
+        </div>
+        <p className="mt-3 text-sm font-semibold text-ink-600 wrap-break-word">
+          {copy.sections.summary}
         </p>
-        <p className="mt-1 text-sm font-semibold text-ink-600">{copy.sections.summary}</p>
       </button>
 
       {categories.map((category) => {
-        const Icon = icons[category.key as IconCategoryKey];
+        const Icon = icons[category.key as IconCategoryKey] ?? BarChart3;
 
         return (
           <button
             type="button"
             key={category.key}
             onClick={() => onSelect(category.key)}
-            className={cn(
-              'focus-ring rounded-md border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-xs',
-              activeCategory === category.key
-                ? 'border-foundation-200 bg-foundation-50'
-                : 'border-ink-100 bg-white hover:border-foundation-100',
-            )}
+            aria-pressed={activeCategory === category.key}
+            className={cardClass(activeCategory === category.key)}
           >
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-foundation-600 text-white">
-              <Icon className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div className="mt-4 flex items-end justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-black text-ink-950">{category.label}</p>
-                <p className="mt-1 line-clamp-2 text-xs leading-5 text-ink-500">
-                  {category.description}
-                </p>
-              </div>
-              <p className="shrink-0 text-2xl font-black text-ink-950">{category.available}</p>
+            <div className="flex items-start justify-between gap-2">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-foundation-600 text-white sm:h-10 sm:w-10">
+                <Icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
+              </span>
+              <p className="shrink-0 text-xl font-black tabular-nums text-ink-950 sm:text-2xl">
+                {category.available}
+              </p>
             </div>
+            <p className="mt-3 text-sm font-black text-ink-950 wrap-break-word">{category.label}</p>
+            <p className="mt-1 line-clamp-2 text-xs leading-5 text-ink-500">
+              {category.description}
+            </p>
           </button>
         );
       })}
-    </div>
+    </KpiGrid>
+  );
+}
+
+function cardClass(active: boolean) {
+  return cn(
+    'focus-ring flex min-w-0 flex-col rounded-md border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-xs sm:p-4',
+    active
+      ? 'border-foundation-200 bg-foundation-50'
+      : 'border-ink-100 bg-white hover:border-foundation-100',
   );
 }

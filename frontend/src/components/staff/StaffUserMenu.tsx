@@ -62,11 +62,12 @@ export function StaffUserMenu({ locale, user, labels }: StaffUserMenuProps) {
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
-        className="focus-ring inline-flex min-h-11 items-center gap-3 rounded-md border border-ink-100 bg-white px-3 text-left transition hover:bg-ink-50"
+        className="focus-ring inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-ink-100 bg-white px-1.5 text-left transition hover:bg-ink-50 sm:gap-3 sm:px-3"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={user?.name ?? labels.roleFallback}
       >
-        <span className="grid h-8 w-8 place-items-center rounded-md bg-foundation-600 text-xs font-bold text-white">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-foundation-600 text-xs font-bold text-white">
           {initials}
         </span>
         <span className="hidden min-w-0 lg:block">
@@ -75,7 +76,7 @@ export function StaffUserMenu({ locale, user, labels }: StaffUserMenuProps) {
           </span>
           <span className="block truncate text-xs text-ink-500">{primaryRole}</span>
         </span>
-        <ChevronDown className="h-4 w-4 text-ink-400" aria-hidden="true" />
+        <ChevronDown className="hidden h-4 w-4 text-ink-400 sm:block" aria-hidden="true" />
       </button>
 
       {open ? (

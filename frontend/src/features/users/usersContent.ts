@@ -20,6 +20,7 @@ export interface UsersCopy {
   };
   filters: {
     search: string;
+    toggle: string;
     searchPlaceholder: string;
     status: string;
     role: string;
@@ -133,6 +134,7 @@ export const usersContent: Record<Locale, UsersCopy> = {
     },
     filters: {
       search: 'Search users',
+      toggle: 'Filters',
       searchPlaceholder: 'Name, email, phone, employee number, department...',
       status: 'Status',
       role: 'Role',
@@ -256,6 +258,7 @@ export const usersContent: Record<Locale, UsersCopy> = {
     },
     filters: {
       search: 'Rechercher',
+      toggle: 'Filtres',
       searchPlaceholder: 'Nom, email, telephone, matricule, departement...',
       status: 'Statut',
       role: 'Role',

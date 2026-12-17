@@ -65,7 +65,9 @@ export function StaffNotificationsMenu({ locale, summary, labels }: StaffNotific
       </button>
 
       {open ? (
-        <div className="absolute right-0 z-40 mt-2 w-80 overflow-hidden rounded-md border border-ink-100 bg-white shadow-xl">
+        // On phones the bell is not at the screen edge, so a w-80 panel anchored to it would run
+        // off the left side; there it spans the screen under the header instead.
+        <div className="fixed inset-x-4 top-18 z-40 overflow-hidden rounded-md border border-ink-100 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">
           <div className="border-b border-ink-100 px-4 py-4">
             <p className="text-sm font-semibold text-ink-900">{labels.title}</p>
           </div>

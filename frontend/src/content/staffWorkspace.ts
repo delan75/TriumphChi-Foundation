@@ -4,6 +4,7 @@ export interface StaffWorkspaceCopy {
   shell: {
     workspaceLabel: string;
     searchPlaceholder: string;
+    searchShort: string;
     searchEmpty: string;
     searchTooShort: string;
     searchRecent: string;
@@ -106,6 +107,7 @@ export const staffWorkspaceContent: Record<Locale, StaffWorkspaceCopy> = {
     shell: {
       workspaceLabel: 'Operations',
       searchPlaceholder: 'Search applications, beneficiaries, schools, donors, funds, payments...',
+      searchShort: 'Search',
       searchEmpty: 'No matching records were found in the workspaces you can access.',
       searchTooShort: 'Type at least two characters to search.',
       searchRecent: 'Recent searches',
@@ -241,6 +243,7 @@ export const staffWorkspaceContent: Record<Locale, StaffWorkspaceCopy> = {
       workspaceLabel: 'Operations',
       searchPlaceholder:
         'Rechercher des demandes, beneficiaires, ecoles, donateurs, fonds, paiements...',
+      searchShort: 'Rechercher',
       searchEmpty:
         "Aucun dossier correspondant n'a ete trouve dans les espaces auxquels vous avez acces.",
       searchTooShort: 'Saisissez au moins deux caracteres pour lancer la recherche.',
