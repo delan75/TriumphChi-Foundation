@@ -1,0 +1,5 @@
+# Scripts and server rules run on Linux. Keep them LF in every checkout,
+# including Windows clones with core.autocrlf=true.
+*.sh        text eol=lf
+.htaccess   text eol=lf
+deploy/**   text eol=lf
