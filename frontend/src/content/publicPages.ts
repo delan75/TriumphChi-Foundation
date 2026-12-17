@@ -248,8 +248,8 @@ export const publicPages: PublicPageDefinition[] = [
       fr: 'Notes de terrain, analyses éducatives et nouvelles des programmes.',
     },
     description: {
-      en: 'The blog will support localized slugs, metadata, categories, tags, and structured article data.',
-      fr: 'Le blog prendra en charge les slugs localisés, métadonnées, catégories, étiquettes et données structurées.',
+      en: 'Stories from classrooms, families, and communities in rural Cameroon, and how school support keeps children learning.',
+      fr: 'Des récits de classes, de familles et de communautés du Cameroun rural, et de la façon dont le soutien scolaire aide les enfants à continuer d’apprendre.',
     },
     schemaType: 'Blog',
     sections: [],

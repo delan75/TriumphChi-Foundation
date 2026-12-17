@@ -1117,10 +1117,18 @@ export interface BlogPostRecord {
   current_slug: string;
   excerpt?: LocalizedText | null;
   current_excerpt?: string | null;
-  body: LocalizedText;
-  current_body: string;
+  /** Left out of the public list, which shows cards only. */
+  body?: LocalizedText;
+  /** Markdown, with {{media:key}} lines placing the post's media. */
+  current_body?: string;
   status: 'draft' | 'review' | 'published' | 'archived';
   status_label?: string | null;
+  /** Published and past its publish date. */
+  is_live?: boolean;
+  /** Published with a publish date still ahead. */
+  is_scheduled?: boolean;
+  /** Its link has been public, so changing it keeps the old link as a redirect. */
+  link_has_been_public?: boolean;
   is_featured: boolean;
   featured_image_path?: string | null;
   featured_image_alt?: LocalizedText | null;
@@ -1138,18 +1146,22 @@ export interface BlogPostRecord {
   tags?: BlogTagRecord[];
   author?: { id: number; name: string; email?: string | null } | null;
   publisher?: { id: number; name: string } | null;
+  earlier_links?: Array<{ locale: 'en' | 'fr'; slug: string; created_at: string | null }>;
   permissions?: {
     can_view: boolean;
     can_create: boolean;
     can_update: boolean;
     can_publish: boolean;
     can_delete: boolean;
+    can_change_link?: boolean;
   };
   created_at: string;
   updated_at: string;
 }
 
 export interface BlogPostMediaRecord {
+  /** Placed in the text with a {{media:key}} line. */
+  key?: string;
   type?: 'image' | 'video';
   url: string;
   title?: LocalizedText | null;
@@ -1161,6 +1173,7 @@ export interface BlogPostMediaRecord {
 }
 
 export interface BlogPostCurrentMediaRecord {
+  key?: string | null;
   type?: 'image' | 'video';
   url: string;
   title?: string | null;
@@ -1184,6 +1197,7 @@ export interface BlogPostSummary {
   draft_count: number;
   review_count: number;
   published_count: number;
+  scheduled_count?: number;
   archived_count: number;
 }
 
@@ -1221,6 +1235,10 @@ export interface BlogPostPayload {
   seo_title?: LocalizedText;
   seo_description?: LocalizedText;
   media?: BlogPostMediaRecord[];
+  /** ISO date; a future date schedules a published post. */
+  published_at?: string | null;
+  /** Required to change the link of a post whose link has been public. */
+  confirm_link_change?: boolean;
 }
 
 export interface BlogOptionsResponse {
