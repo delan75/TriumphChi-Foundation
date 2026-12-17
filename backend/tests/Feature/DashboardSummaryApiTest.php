@@ -81,6 +81,35 @@ class DashboardSummaryApiTest extends TestCase
         $this->assertArrayHasKey('donations_amounts', $currentMonth);
     }
 
+    public function test_dashboard_links_follow_the_permissions_their_pages_require(): void
+    {
+        // The funding page lists donations and the reports page reads the report endpoints,
+        // so funds.view or impact_updates.view alone must not offer a link that answers 403.
+        $this->actingWithPermissions('funds.view', 'impact_updates.view');
+
+        $response = $this->getJson('/api/v1/dashboard/summary')->assertOk();
+
+        $this->assertNotContains('funding_open', array_column($response->json('data.quick_actions'), 'key'));
+        $this->assertNotContains('reports_open', array_column($response->json('data.quick_actions'), 'key'));
+        $this->assertNotContains('funding', $response->json('data.snapshot.accessible_modules'));
+        $this->assertNotContains('reports', $response->json('data.snapshot.accessible_modules'));
+    }
+
+    public function test_dashboard_links_funding_and_reports_for_users_who_can_open_them(): void
+    {
+        $this->actingWithPermissions('donations.view', 'reports.view');
+
+        $response = $this->getJson('/api/v1/dashboard/summary')->assertOk();
+
+        $this->assertContains('funding_open', array_column($response->json('data.quick_actions'), 'key'));
+        $this->assertContains('reports_open', array_column($response->json('data.quick_actions'), 'key'));
+        $this->assertContains('funding', $response->json('data.snapshot.accessible_modules'));
+        $this->assertContains('reports', $response->json('data.snapshot.accessible_modules'));
+
+        $this->getJson('/api/v1/donations')->assertOk();
+        $this->getJson('/api/v1/reports/dashboard')->assertOk();
+    }
+
     public function test_dashboard_summary_localizes_queue_labels(): void
     {
         $seed = $this->seedDashboardRecords();
