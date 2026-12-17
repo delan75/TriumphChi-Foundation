@@ -15,8 +15,11 @@ class BlogPost extends Model
     use SoftDeletes;
 
     public const STATUS_DRAFT = 'draft';
+
     public const STATUS_REVIEW = 'review';
+
     public const STATUS_PUBLISHED = 'published';
+
     public const STATUS_ARCHIVED = 'archived';
 
     protected $fillable = [
@@ -35,6 +38,7 @@ class BlogPost extends Model
         'seo_title',
         'seo_description',
         'reading_minutes',
+        'reading_time',
         'published_at',
         'archived_at',
         'metadata',
@@ -52,6 +56,7 @@ class BlogPost extends Model
             'seo_title' => 'array',
             'seo_description' => 'array',
             'metadata' => 'array',
+            'reading_time' => 'array',
             'published_at' => 'datetime',
             'archived_at' => 'datetime',
         ];
@@ -75,6 +80,32 @@ class BlogPost extends Model
     public function tags()
     {
         return $this->belongsToMany(BlogTag::class, 'blog_post_tag')->withTimestamps();
+    }
+
+    public function redirects()
+    {
+        return $this->hasMany(BlogPostRedirect::class)->latest();
+    }
+
+    /**
+     * The post's link has been visible to the public at some point, so changing
+     * it must keep the old link working.
+     */
+    public function linkHasBeenPublic(): bool
+    {
+        return $this->published_at !== null && $this->published_at->lte(now());
+    }
+
+    public function isLive(): bool
+    {
+        return $this->status === self::STATUS_PUBLISHED && $this->linkHasBeenPublic();
+    }
+
+    public function isScheduled(): bool
+    {
+        return $this->status === self::STATUS_PUBLISHED
+            && $this->published_at !== null
+            && $this->published_at->isFuture();
     }
 
     public function scopePublished(Builder $query): Builder

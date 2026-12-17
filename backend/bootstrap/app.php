@@ -1,12 +1,14 @@
 <?php
 
-use App\Http\Middleware\ForceJsonResponse;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsurePasswordResetNotRequired;
+use App\Http\Middleware\ForceJsonResponse;
+use App\Http\Middleware\ResolveTokenFromHttpOnlyCookie;
 use App\Http\Middleware\SetLocale;
 use App\Providers\AuthServiceProvider;
-use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
+use App\Providers\RateLimitServiceProvider;
 use Illuminate\Auth\Middleware\Authorize;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,6 +17,7 @@ use Spatie\Permission\PermissionServiceProvider;
 
 $providers = [
     AuthServiceProvider::class,
+    RateLimitServiceProvider::class,
 ];
 
 if (class_exists(CollisionServiceProvider::class)) {
@@ -36,7 +39,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->api(prepend: [
             ForceJsonResponse::class,
-            \App\Http\Middleware\ResolveTokenFromHttpOnlyCookie::class,
+            ResolveTokenFromHttpOnlyCookie::class,
             SetLocale::class,
         ]);
 
@@ -45,7 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'password.reset.completed' => EnsurePasswordResetNotRequired::class,
         ]);
 
-        $middleware->prependToPriorityList(AuthenticatesRequests::class, \App\Http\Middleware\ResolveTokenFromHttpOnlyCookie::class);
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, ResolveTokenFromHttpOnlyCookie::class);
         $middleware->appendToPriorityList(AuthenticatesRequests::class, SetLocale::class);
         $middleware->prependToPriorityList(Authorize::class, EnsurePasswordResetNotRequired::class);
     })
