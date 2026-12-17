@@ -63,6 +63,17 @@ const checks = [
       }
     },
   ],
+  [
+    // blog-share.php gives blog articles their own link-preview tags. If PHP
+    // does not run on this host the file would be served as text instead, so
+    // the release must not go live.
+    'blog article pages run PHP',
+    async () => {
+      const { response, text } = await get('/blog-share.php?health=1');
+      if (!/json/.test(response.headers.get('content-type') ?? '') || JSON.parse(text).ok !== true)
+        throw new Error('blog-share.php did not run as PHP on this host.');
+    },
+  ],
   ...['/ai-catalog.json', '/.well-known/ai-catalog.json', '/ard.json', '/.well-known/ard.json'].map(
     (path) => [
       path,

@@ -18,4 +18,5 @@ Disallow: /en/oauth/
 Disallow: /fr/oauth/
 
 Sitemap: https://triumphchi.org/sitemap.xml
+Sitemap: https://triumphchi.org/blog-sitemap.xml
 Agentmap: https://triumphchi.org/.well-known/ard.json
