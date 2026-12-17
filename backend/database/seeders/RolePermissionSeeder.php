@@ -186,6 +186,7 @@ class RolePermissionSeeder extends Seeder
                 'blog_posts.update',
                 'blog_posts.publish',
                 'blog_posts.delete',
+                'blog_posts.change_link',
                 'blog_categories.manage',
                 'blog_tags.manage',
             ],

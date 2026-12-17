@@ -75,13 +75,16 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         ->middleware([SetLocale::class, 'throttle:20,1'])
         ->name('public.lookups.index');
     Route::get('public/blog/options', [BlogPostController::class, 'publicOptions'])
-        ->middleware([SetLocale::class, 'throttle:30,1'])
+        ->middleware([SetLocale::class, 'throttle:public-blog'])
         ->name('public.blog.options');
+    Route::get('public/blog/sitemap', [BlogPostController::class, 'publicSitemap'])
+        ->middleware([SetLocale::class, 'throttle:public-blog'])
+        ->name('public.blog.sitemap');
     Route::get('public/blog-posts', [BlogPostController::class, 'publicIndex'])
-        ->middleware([SetLocale::class, 'throttle:30,1'])
+        ->middleware([SetLocale::class, 'throttle:public-blog'])
         ->name('public.blog-posts.index');
     Route::get('public/blog-posts/{slug}', [BlogPostController::class, 'publicShow'])
-        ->middleware([SetLocale::class, 'throttle:30,1'])
+        ->middleware([SetLocale::class, 'throttle:public-blog'])
         ->name('public.blog-posts.show');
     Route::get('public/applications/track', [PublicApplicationTrackingController::class, 'show'])
         ->middleware([SetLocale::class, 'throttle:20,1'])

@@ -473,6 +473,7 @@ return [
         'blog_posts.update' => 'Mettre a jour les articles du blog',
         'blog_posts.publish' => 'Publier les articles du blog',
         'blog_posts.delete' => 'Supprimer les articles du blog',
+        'blog_posts.change_link' => 'Modifier le lien des articles publiés',
         'blog_categories.manage' => 'Gerer les categories du blog',
         'blog_tags.manage' => 'Gerer les etiquettes du blog',
         'users.view' => 'Voir les utilisateurs',

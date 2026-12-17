@@ -46,6 +46,7 @@ class BlogMediaController extends Controller
             $title = $this->titleFromFilename($file->getClientOriginalName());
 
             $stored[] = [
+                'key' => Str::uuid()->toString(),
                 'type' => str_starts_with((string) $file->getMimeType(), 'video/') ? 'video' : 'image',
                 'url' => Storage::disk('public')->url($path),
                 'path' => $path,

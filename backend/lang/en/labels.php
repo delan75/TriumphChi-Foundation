@@ -473,6 +473,7 @@ return [
         'blog_posts.update' => 'Update blog posts',
         'blog_posts.publish' => 'Publish blog posts',
         'blog_posts.delete' => 'Delete blog posts',
+        'blog_posts.change_link' => 'Change the link of published blog posts',
         'blog_categories.manage' => 'Manage blog categories',
         'blog_tags.manage' => 'Manage blog tags',
         'users.view' => 'View users',
