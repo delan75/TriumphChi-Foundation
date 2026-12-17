@@ -256,6 +256,11 @@ npm run verify:deployment -- https://triumphchi.org
 
 This read-only check compares the live entry and shared chunks with the local build, checks its source map, and verifies the public discovery files. It fails when a deployment serves different HTML or rewrites static resources to the SPA shell. For local verification, run `npm run preview` in another terminal and use `npm run verify:deployment -- http://localhost:4173`.
 
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/delan75/triumphchi-foundation?utm_source=readme&utm_medium=badge)
+
+---
+[![Architecture diagram of delan75/triumphchi-foundation](https://gitdiagram.com/delan75/triumphchi-foundation/diagram.png)](https://gitdiagram.com/delan75/triumphchi-foundation?utm_source=readme&utm_medium=picture)
+
 ### Public Content and Discovery
 
 Impact figures come from the backend. Valid zeros remain zero; unavailable or invalid figures use neutral placeholders. Loading, unavailable data, and descriptive program categories are distinct states. Illustrative examples are labeled separately from verified beneficiary stories.
