@@ -311,7 +311,7 @@ export function BlogManagementPage() {
 
       {activeTab === 'posts' && (
         <>
-          <BlogSummaryCards summary={postsQuery.data?.summary} copy={copy} />
+          <BlogSummaryCards summary={postsQuery.data?.summary} copy={copy} locale={activeLocale} />
 
           <BlogFilters
             copy={copy}

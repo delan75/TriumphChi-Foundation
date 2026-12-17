@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { DashboardPanel } from '../../components/staff/DashboardPanel';
+import { KpiCard, KpiGrid } from '../../components/staff/KpiCard';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { cn } from '../../components/ui/cn';
 import { staffDashboardText } from '../../content/staffDashboard';
@@ -165,47 +166,37 @@ export function StaffDashboardPage() {
                 {copy.liveLabel}
               </span>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {metrics.length ? (
-                metrics.map((metric) => {
-                  const Icon = metricIcons[metric.key] ?? Layers3;
-                  return (
-                    <article
-                      key={metric.key}
-                      className="rounded-md border border-ink-100 bg-white p-5 shadow-xs transition duration-200 hover:-translate-y-0.5"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div
-                          className={cn(
-                            'grid h-11 w-11 place-items-center rounded-md ring-1',
-                            metricToneClasses[metric.tone as MetricTone] ?? metricToneClasses.info,
-                          )}
-                        >
-                          <Icon className="h-5 w-5" aria-hidden="true" />
-                        </div>
-                        <Link
-                          to={`/${activeLocale}${metric.path}`}
-                          className="focus-ring inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-xs font-semibold text-foundation-700 transition hover:bg-foundation-50 hover:text-foundation-900"
-                        >
-                          {copy.openLabel}
-                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                        </Link>
-                      </div>
-                      <p className="mt-4 text-sm font-medium text-ink-500">
-                        {copy.metricLabels[metric.key] ?? metric.key}
-                      </p>
-                      <p className="mt-2 text-3xl font-bold tracking-tight text-ink-900 tabular-nums">
-                        {formatNumber(metric.count, activeLocale)}
-                      </p>
-                    </article>
-                  );
-                })
-              ) : (
-                <article className="rounded-md border border-dashed border-ink-200 bg-white p-5 text-sm text-ink-500 shadow-xs sm:col-span-2 xl:col-span-3">
-                  {copy.statusLabels.noData}
-                </article>
-              )}
-            </div>
+            {metrics.length ? (
+              <KpiGrid className="md:grid-cols-3">
+                {metrics.map((metric) => (
+                  <KpiCard
+                    key={metric.key}
+                    label={copy.metricLabels[metric.key] ?? metric.key}
+                    value={formatNumber(metric.count, activeLocale)}
+                    icon={metricIcons[metric.key] ?? Layers3}
+                    tone={cn(
+                      'ring-1',
+                      metricToneClasses[metric.tone as MetricTone] ?? metricToneClasses.info,
+                    )}
+                    className="transition duration-200 hover:-translate-y-0.5"
+                    action={
+                      <Link
+                        to={`/${activeLocale}${metric.path}`}
+                        aria-label={`${copy.openLabel}: ${copy.metricLabels[metric.key] ?? metric.key}`}
+                        className="focus-ring -mr-1 -mt-1 inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold text-foundation-700 transition hover:bg-foundation-50 hover:text-foundation-900"
+                      >
+                        {copy.openLabel}
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </Link>
+                    }
+                  />
+                ))}
+              </KpiGrid>
+            ) : (
+              <article className="rounded-md border border-dashed border-ink-200 bg-white p-5 text-sm text-ink-500 shadow-xs">
+                {copy.statusLabels.noData}
+              </article>
+            )}
           </section>
 
           <MonthlyOperationsChart copy={copy} locale={activeLocale} data={monthlyActivity} />
@@ -492,14 +483,14 @@ function TopActionLink({
 function DashboardSkeleton() {
   return (
     <div className="space-y-6" aria-hidden="true">
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <KpiGrid className="md:grid-cols-3">
         {Array.from({ length: 6 }).map((_, index) => (
           <div
             key={index}
             className="h-32 animate-pulse rounded-md border border-ink-100 bg-white"
           />
         ))}
-      </section>
+      </KpiGrid>
       <section className="grid gap-6 xl:grid-cols-[1.55fr_0.95fr]">
         <div className="h-104 animate-pulse rounded-md border border-ink-100 bg-white" />
         <div className="space-y-6">

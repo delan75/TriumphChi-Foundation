@@ -86,7 +86,11 @@ export function BeneficiariesPage() {
         }
       />
 
-      <BeneficiarySummaryCards summary={beneficiariesQuery.data?.summary} copy={copy} />
+      <BeneficiarySummaryCards
+        summary={beneficiariesQuery.data?.summary}
+        copy={copy}
+        locale={activeLocale}
+      />
 
       <BeneficiaryFilters
         copy={copy}
