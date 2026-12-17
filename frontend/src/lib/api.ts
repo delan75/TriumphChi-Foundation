@@ -1883,7 +1883,36 @@ export async function apiExchangeOAuthCode(
 }
 
 export async function apiGetCurrentUser(): Promise<AuthUser> {
-  return apiGet('/auth/me');
+  const response = await fetch(`${API_BASE_URL}/auth/me`, {
+    headers: buildHeaders(),
+    credentials: 'include',
+  });
+
+  // The API sends this resource as { data: {...} } without a success flag, which
+  // parseJsonResponse does not unwrap, so unwrap it like the other single resources.
+  const envelope = await parseJsonEnvelope(response, `API request failed with ${response.status}`);
+
+  return toAuthUser(envelope.data ?? envelope);
+}
+
+// The staff sidebar and page guards read roles and permissions from the stored user,
+// so anything that is not a complete user must never replace it: a user without
+// them would lose every permission-gated page until the next login.
+function toAuthUser(payload: unknown): AuthUser {
+  const user = payload as Partial<AuthUser> | null;
+
+  if (
+    !user ||
+    typeof user !== 'object' ||
+    typeof user.id !== 'number' ||
+    typeof user.email !== 'string' ||
+    !Array.isArray(user.roles) ||
+    !Array.isArray(user.permissions)
+  ) {
+    throw new ApiRequestError('The current user response did not include access details.', 502);
+  }
+
+  return user as AuthUser;
 }
 
 export async function apiGetDashboardSummary(): Promise<DashboardSummaryResponse> {

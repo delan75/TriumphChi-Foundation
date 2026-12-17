@@ -376,13 +376,13 @@ class DashboardSummaryService
             ],
             [
                 'key' => 'funding_open',
-                'permission' => 'funds.view',
+                'permission' => 'donations.view',
                 'path' => '/staff/funding',
                 'visible' => true,
             ],
             [
                 'key' => 'reports_open',
-                'permission' => 'impact_updates.view',
+                'permission' => 'reports.view',
                 'path' => '/staff/reports',
                 'visible' => true,
             ],
@@ -438,10 +438,10 @@ class DashboardSummaryService
             ['key' => 'applications', 'permission' => 'applications.view'],
             ['key' => 'beneficiaries', 'permission' => 'beneficiaries.view'],
             ['key' => 'schools', 'permission' => 'schools.view'],
-            ['key' => 'funding', 'permission' => 'funds.view'],
+            ['key' => 'funding', 'permission' => 'donations.view'],
             ['key' => 'donors', 'permission' => 'donors.view'],
             ['key' => 'payments', 'permission' => 'payments.view'],
-            ['key' => 'reports', 'permission' => 'impact_updates.view'],
+            ['key' => 'reports', 'permission' => 'reports.view'],
             ['key' => 'settings', 'permission' => 'roles.manage'],
         ])->filter(fn (array $module) => $module['permission'] === null || $user->can($module['permission']))
             ->map(fn (array $module) => $module['key']);
