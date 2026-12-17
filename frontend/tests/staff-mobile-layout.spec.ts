@@ -85,6 +85,18 @@ async function mockStaffApi(page: Page) {
   });
 }
 
+// Linux runners fall back to DejaVu Sans, which is much wider than the fonts on a developer's
+// machine. A font as wide on every machine makes a local run measure what CI measures.
+async function useWideFont(page: Page) {
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; }';
+      document.head.append(style);
+    });
+  });
+}
+
 async function layoutReport(page: Page) {
   return page.evaluate(() => {
     const rect = (element: Element | null) => element?.getBoundingClientRect() ?? null;
@@ -135,6 +147,7 @@ for (const width of [320, 360, 390, 430]) {
   test(`staff header and KPI cards fit a ${width}px screen`, async ({ page }) => {
     await page.setViewportSize({ width, height: 860 });
     await mockStaffApi(page);
+    await useWideFont(page);
 
     for (const path of ['/en/staff', '/en/staff/beneficiaries', '/fr/staff/beneficiaries']) {
       await page.goto(path);

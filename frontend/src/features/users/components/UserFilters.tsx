@@ -62,7 +62,7 @@ export function UserFilters({ copy, filters, accessOptions, onChange }: UserFilt
             className="focus-ring inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-ink-200 bg-white px-3 text-sm font-semibold text-ink-700 transition hover:bg-ink-50"
           >
             <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{copy.filters.search}</span>
+            <span>{copy.filters.toggle}</span>
             {activeFilterCount > 0 && (
               <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foundation-500 px-1.5 text-xs font-bold text-white">
                 {activeFilterCount}
