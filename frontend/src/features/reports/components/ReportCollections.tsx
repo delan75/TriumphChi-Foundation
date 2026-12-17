@@ -1,16 +1,30 @@
-import { CalendarClock, Download, FileCheck2 } from 'lucide-react';
+import { CalendarClock, Eye, FileCheck2 } from 'lucide-react';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
-import type { ReportsCopy, SavedReport, ScheduledReport } from '../reportsContent';
+import type { ReportSnapshotRecord } from '../../../lib/api';
+import type { Locale } from '../../../lib/i18n';
+import {
+  fillCopy,
+  formatReportDate,
+  type ReportsCopy,
+  type ScheduledReport,
+} from '../reportsContent';
+import { useReportExport } from '../useReportExport';
+import { ReportExportButtons } from './ReportExportButtons';
 
+/** The latest generated versions; each opens in the viewer or downloads in any format. */
 export function SavedReportsPanel({
   copy,
+  locale,
   reports,
-  onDownload,
+  onOpen,
 }: {
   copy: ReportsCopy;
-  reports: SavedReport[];
-  onDownload: (label: string) => void;
+  locale: Locale;
+  reports: ReportSnapshotRecord[];
+  onOpen: (uuid: string) => void;
 }) {
+  const exporter = useReportExport();
+
   if (!reports.length) {
     return (
       <p className="rounded-md border border-dashed border-ink-200 p-5 text-sm text-ink-500">
@@ -21,34 +35,56 @@ export function SavedReportsPanel({
 
   return (
     <div className="grid gap-3">
+      {exporter.error ? (
+        <p role="alert" className="text-sm font-semibold text-red-700">
+          {copy.viewer.exportFailed} {exporter.error}
+        </p>
+      ) : null}
       {reports.map((report) => (
         <article
-          key={report.title}
-          className="rounded-md border border-ink-100 bg-white p-4 shadow-xs"
+          key={report.uuid}
+          className="min-w-0 rounded-md border border-ink-100 bg-white p-4 shadow-xs"
         >
           <div className="flex items-start justify-between gap-3">
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-emerald-50 text-emerald-700">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-emerald-50 text-emerald-700">
               <FileCheck2 className="h-5 w-5" aria-hidden="true" />
             </span>
-            <StatusBadge
-              label={report.status}
-              tone={report.status.toLowerCase().includes('draft') ? 'warning' : 'success'}
-            />
+            <div className="flex flex-wrap justify-end gap-2">
+              <StatusBadge label={fillCopy(copy.viewer.version, { version: report.version })} />
+              <StatusBadge
+                label={report.is_latest ? copy.viewer.latest : copy.viewer.older}
+                tone={report.is_latest ? 'success' : 'warning'}
+              />
+            </div>
           </div>
-          <h3 className="mt-4 text-sm font-black text-ink-950">{report.title}</h3>
+          <h3 className="mt-4 text-sm font-black text-ink-950 wrap-break-word">{report.title}</h3>
+          <p className="mt-1 text-xs text-ink-500 wrap-break-word">
+            {report.filters.length
+              ? report.filters.map((filter) => `${filter.label}: ${filter.value}`).join(' · ')
+              : copy.viewer.allRecords}
+          </p>
           <dl className="mt-3 grid gap-2 text-sm">
-            <Line label={copy.table.lastGenerated} value={report.generatedAt} />
-            <Line label="Owner" value={report.owner} />
-            <Line label={copy.table.format} value={report.format} />
+            <Line
+              label={copy.viewer.generatedAt}
+              value={formatReportDate(report.generated_at, locale)}
+            />
+            <Line label={copy.viewer.generatedBy} value={report.generated_by ?? '—'} />
+            <Line
+              label={copy.viewer.rows}
+              value={new Intl.NumberFormat(locale).format(report.row_count)}
+            />
           </dl>
-          <button
-            type="button"
-            onClick={() => onDownload(report.title)}
-            className="focus-ring mt-4 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-ink-200 px-3 text-sm font-black text-ink-700 transition hover:bg-ink-50"
-          >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            {copy.actions.download}
-          </button>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onOpen(report.uuid)}
+              className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-md bg-foundation-600 px-3 text-sm font-black text-white transition hover:bg-foundation-900"
+            >
+              <Eye className="h-4 w-4" aria-hidden="true" />
+              {copy.actions.open}
+            </button>
+            <ReportExportButtons copy={copy} uuid={report.uuid} exporter={exporter} compact />
+          </div>
         </article>
       ))}
     </div>
@@ -65,7 +101,7 @@ export function ScheduledReportsPanel({
   if (!reports.length) {
     return (
       <p className="rounded-md border border-dashed border-ink-200 p-5 text-sm text-ink-500">
-        {copy.table.empty}
+        {copy.scheduledEmpty}
       </p>
     );
   }

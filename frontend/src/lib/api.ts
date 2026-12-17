@@ -181,14 +181,27 @@ export interface ReportCategoryRecord {
   description: string;
 }
 
+export interface ReportColumnOption {
+  key: string;
+  label: string;
+}
+
+export interface ReportSort {
+  column: string;
+  direction: 'asc' | 'desc';
+}
+
 export interface ReportTemplateRecord {
   key: string;
   name: string;
   category: string;
   format: string;
   formats: string[];
-  permissions: string[];
+  filters: string[];
+  columns: ReportColumnOption[];
+  default_sort: ReportSort;
   last_generated?: string | null;
+  latest_snapshot?: { uuid: string; version: number; generated_at: string | null } | null;
 }
 
 export interface QuickReportRecord {
@@ -210,23 +223,61 @@ export interface ReportInsightRecord {
   permission: string;
 }
 
+export type ReportRequestStatus = 'queued' | 'processing' | 'completed' | 'failed';
+
 export interface ReportRequestRecord {
   uuid: string;
   template_key: string;
   title: string;
   category: string;
   format: string;
-  status: string;
+  status: ReportRequestStatus;
   status_label?: string | null;
   progress: number;
   filters: Record<string, string>;
   fields: string[];
+  regenerate: boolean;
+  reused_snapshot: boolean;
+  snapshot_uuid: string | null;
+  snapshot_version: number | null;
+  error: string | null;
   queued_at?: string | null;
   started_at?: string | null;
   completed_at?: string | null;
   failed_at?: string | null;
-  expires_at?: string | null;
 }
+
+/** A stored report generation. Snapshots never change; regenerating adds a new version. */
+export interface ReportSnapshotRecord {
+  uuid: string;
+  template_key: string;
+  title: string;
+  category: string;
+  version: number;
+  latest_version: number;
+  is_latest: boolean;
+  parameters_hash: string;
+  row_count: number;
+  generated_at: string | null;
+  generated_by: string | null;
+  formats: string[];
+  filters: Array<{ key: string; label: string; value: string }>;
+  parameters: {
+    filters: Record<string, string>;
+    columns: string[];
+    sort: ReportSort | null;
+  };
+  columns: Array<{ key: string; label: string; type: string }>;
+  sort: (ReportSort & { label: string }) | null;
+  summary: Array<{ label: string; value: string }>;
+}
+
+export interface ReportSnapshotPreview extends ReportSnapshotRecord {
+  rows: string[][];
+  rows_shown: number;
+}
+
+export type ReportExportFormat = 'pdf' | 'xlsx' | 'csv';
 
 export interface ReportFilterOptions {
   regions: ReportOptionRecord[];
@@ -243,7 +294,7 @@ export interface ReportDashboardResponse {
   insights: ReportInsightRecord[];
   filter_options: ReportFilterOptions;
   queue: ReportRequestRecord[];
-  saved_reports: ReportRequestRecord[];
+  saved_reports: ReportSnapshotRecord[];
   scheduled_reports: Array<Record<string, unknown>>;
 }
 
@@ -251,7 +302,11 @@ export interface ReportGeneratePayload {
   template_key: string;
   format: string;
   filters?: Record<string, string>;
+  /** Column keys from the template; all columns when left out. */
   fields?: string[];
+  sort?: 'asc' | 'desc';
+  /** Build a new version even when a snapshot for these parameters exists. */
+  regenerate?: boolean;
   source?: string;
 }
 
@@ -1938,6 +1993,66 @@ export async function apiGenerateReport(
   });
 
   return parseJsonResponse<ReportRequestRecord>(response, 'Failed to queue report request.');
+}
+
+export async function apiGetReportRequest(uuid: string): Promise<ReportRequestRecord> {
+  return apiGet(`/reports/requests/${encodeURIComponent(uuid)}`);
+}
+
+export async function apiGetReportSnapshot(
+  uuid: string,
+  limit = 50,
+): Promise<ReportSnapshotPreview> {
+  return apiGet(`/reports/snapshots/${encodeURIComponent(uuid)}?limit=${limit}`);
+}
+
+export async function apiGetReportSnapshots(params: {
+  template_key?: string;
+  parameters_hash?: string;
+  page?: number;
+  per_page?: number;
+}): Promise<PaginatedResponse<ReportSnapshotRecord>> {
+  const query = buildQueryString(params);
+  const response = await fetch(`${API_BASE_URL}/reports/snapshots${query ? `?${query}` : ''}`, {
+    headers: buildHeaders(),
+    credentials: 'include',
+  });
+
+  const envelope = await parseJsonEnvelope(response, 'Failed to fetch report history.');
+
+  return {
+    data: (envelope.data as ReportSnapshotRecord[]) ?? [],
+    meta: envelope.meta as PaginatedResponse<ReportSnapshotRecord>['meta'],
+    links: envelope.links as PaginatedResponse<ReportSnapshotRecord>['links'],
+  };
+}
+
+/** Renders a snapshot as a file. Nothing is stored: every export is made from the snapshot. */
+export async function apiExportReportSnapshot(
+  uuid: string,
+  format: ReportExportFormat,
+  disposition: 'inline' | 'attachment' = 'attachment',
+): Promise<{ blob: Blob; filename: string }> {
+  const query = buildQueryString({ format, disposition });
+  const response = await fetch(
+    `${API_BASE_URL}/reports/snapshots/${encodeURIComponent(uuid)}/export?${query}`,
+    {
+      headers: buildHeaders({ Accept: '*/*' }),
+      credentials: 'include',
+    },
+  );
+
+  if (!response.ok) {
+    await parseJsonEnvelope(response, 'Failed to export the report.');
+  }
+
+  const contentDisposition = response.headers.get('Content-Disposition') ?? '';
+  const filename =
+    /filename\*=UTF-8''([^;]+)/i.exec(contentDisposition)?.[1] ??
+    /filename="?([^";]+)"?/i.exec(contentDisposition)?.[1] ??
+    `report-${uuid}.${format}`;
+
+  return { blob: await response.blob(), filename: decodeURIComponent(filename) };
 }
 
 export async function apiGetDonationConfig(locale: string): Promise<PublicDonationConfig> {

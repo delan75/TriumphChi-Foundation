@@ -9,105 +9,176 @@ use App\Models\EducationalNeed;
 use App\Models\Payment;
 use App\Models\Region;
 use App\Models\ReportRequest;
+use App\Models\ReportSnapshot;
 use App\Models\School;
 use App\Models\User;
+use App\Services\Reports\Templates\ReportTemplate;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ReportCatalogService
 {
+    /** Snapshots listed under saved reports on the dashboard. */
+    private const SAVED_REPORTS = 12;
+
+    public function __construct(
+        private readonly ReportTemplateRegistry $registry,
+        private readonly ReportSnapshotService $snapshots,
+        private readonly ReportSnapshotPresenter $presenter,
+    ) {}
+
     public function dashboard(User $user): array
     {
         $templates = $this->visibleTemplates($user);
-        $queue = $this->queueFor($user);
 
         return [
             'categories' => $this->categories($templates),
             'quick_reports' => $this->visibleQuickReports($user),
-            'templates' => array_values($templates),
+            'templates' => $templates,
             'insights' => $this->visibleInsights($user),
             'filter_options' => $this->filterOptions(),
-            'queue' => $queue,
-            'saved_reports' => $queue->whereIn('status', ['completed'])->values()->all(),
+            'queue' => $this->queueFor($user),
+            'saved_reports' => $this->savedReports($user),
             'scheduled_reports' => [],
         ];
     }
 
-    public function queueFor(User $user): \Illuminate\Support\Collection
+    /** @return list<array<string, mixed>> */
+    public function queueFor(User $user): array
     {
-        return ReportRequest::query()
-            ->where('requested_by', $user->id)
-            ->latest()
-            ->limit(12)
-            ->get()
-            ->map(fn (ReportRequest $request) => $this->requestPayload($request));
+        return $this->presenter->requests(
+            ReportRequest::query()
+                ->where('requested_by', $user->id)
+                ->latest('id')
+                ->limit(12)
+                ->get(),
+        );
+    }
+
+    /**
+     * The latest snapshots of the reports the user can open, newest first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function savedReports(User $user): array
+    {
+        $snapshots = ReportSnapshot::query()
+            ->withoutRows()
+            ->with('generator:id,name')
+            ->whereIn('template_key', array_keys($this->registry->visibleTo($user)))
+            ->latest('generated_at')
+            ->latest('id')
+            ->limit(self::SAVED_REPORTS)
+            ->get();
+
+        $latest = $this->presenter->latestVersions($snapshots);
+
+        return $snapshots
+            ->map(fn (ReportSnapshot $snapshot) => $this->presenter->snapshot($snapshot, $latest[$snapshot->parameters_hash] ?? null))
+            ->values()
+            ->all();
     }
 
     public function createRequest(User $user, array $payload): ReportRequest
     {
-        $templates = collect($this->visibleTemplates($user))->keyBy('key');
-        $template = $templates->get($payload['template_key']);
+        $template = $this->registry->find($payload['template_key'] ?? null);
 
-        if (! $template) {
+        if (! $template || ! $this->registry->canAccess($user, $template)) {
             throw ValidationException::withMessages([
                 'template_key' => [__('api.reports.template_unavailable')],
             ]);
         }
 
-        $format = (string) ($payload['format'] ?? $template['format']);
+        $format = (string) ($payload['format'] ?? $template->defaultFormat());
 
-        if (! in_array($format, $template['formats'], true)) {
+        if (! in_array($format, $template->formats(), true)) {
             throw ValidationException::withMessages([
                 'format' => [__('api.reports.format_unavailable')],
+            ]);
+        }
+
+        $fields = array_values(array_filter($payload['fields'] ?? []));
+        $unknown = array_diff($fields, array_keys($template->columns()));
+
+        if ($unknown) {
+            throw ValidationException::withMessages([
+                'fields' => [__('api.reports.field_unavailable')],
             ]);
         }
 
         $filters = $this->sanitizeFilters($payload['filters'] ?? []);
         $this->assertAvailableFilters($filters);
 
-        return ReportRequest::create([
-            'requested_by' => $user->id,
-            'template_key' => $template['key'],
-            'title' => $template['name'],
-            'category' => $template['category'],
-            'format' => $format,
-            'status' => 'queued',
-            'progress' => 5,
-            'filters' => $filters,
-            'fields' => array_values(array_filter($payload['fields'] ?? [])),
-            'metadata' => [
-                'source' => $payload['source'] ?? 'reports_page',
-            ],
-            'queued_at' => now(),
-            'expires_at' => now()->addDays(14),
-        ]);
+        return $this->snapshots->request(
+            $user,
+            $template,
+            $format,
+            $this->snapshots->parameters($template, $filters, $fields, $payload['sort'] ?? null),
+            (bool) ($payload['regenerate'] ?? false),
+            (string) ($payload['source'] ?? 'reports_page'),
+        );
     }
 
     public function requestPayload(ReportRequest $request): array
     {
-        return [
-            'uuid' => $request->uuid,
-            'template_key' => $request->template_key,
-            'title' => $request->title,
-            'category' => $request->category,
-            'format' => $request->format,
-            'status' => $request->status,
-            'status_label' => __('labels.report_request_statuses.'.$request->status),
-            'progress' => $request->progress,
-            'filters' => $request->filters ?? [],
-            'fields' => $request->fields ?? [],
-            'queued_at' => $request->queued_at?->toISOString(),
-            'started_at' => $request->started_at?->toISOString(),
-            'completed_at' => $request->completed_at?->toISOString(),
-            'failed_at' => $request->failed_at?->toISOString(),
-            'expires_at' => $request->expires_at?->toISOString(),
-        ];
+        $request->loadMissing(['snapshot' => fn ($query) => $query->withoutRows()]);
+
+        return $this->presenter->request($request);
     }
 
+    /** @return list<array<string, mixed>> */
     private function visibleTemplates(User $user): array
     {
-        return array_values(array_filter($this->templates(), fn (array $template) => $this->canAccess($user, $template['permissions'])));
+        $templates = $this->registry->visibleTo($user);
+        $defaults = [];
+
+        foreach ($templates as $key => $template) {
+            $defaults[$key] = $this->snapshots->hash($template, $this->snapshots->parameters($template, []));
+        }
+
+        // The newest snapshot of each template's standard version (no filters, every column),
+        // which the library opens directly, and when the template was last generated at all.
+        $standard = ReportSnapshot::query()
+            ->withoutRows()
+            ->whereIn('parameters_hash', array_values($defaults))
+            ->orderByDesc('version')
+            ->get()
+            ->unique('parameters_hash')
+            ->keyBy('parameters_hash');
+
+        $lastGenerated = ReportSnapshot::query()
+            ->whereIn('template_key', array_keys($templates))
+            ->groupBy('template_key')
+            ->selectRaw('template_key, max(generated_at) as generated_at')
+            ->pluck('generated_at', 'template_key');
+
+        return array_values(array_map(function (ReportTemplate $template) use ($defaults, $standard, $lastGenerated) {
+            $snapshot = $standard->get($defaults[$template->key()]);
+            [$sortColumn, $sortDirection] = $template->defaultSort();
+            $generated = $lastGenerated->get($template->key());
+
+            return [
+                'key' => $template->key(),
+                'name' => $template->name(),
+                'category' => $template->category(),
+                'format' => $template->defaultFormat(),
+                'formats' => $template->formats(),
+                'filters' => $template->filters(),
+                'columns' => array_map(fn (string $column) => [
+                    'key' => $column,
+                    'label' => ReportValueFormatter::current()->columnLabel($column),
+                ], array_keys($template->columns())),
+                'default_sort' => ['column' => $sortColumn, 'direction' => $sortDirection],
+                'last_generated' => $generated ? Carbon::parse($generated)->toISOString() : null,
+                'latest_snapshot' => $snapshot ? [
+                    'uuid' => $snapshot->uuid,
+                    'version' => $snapshot->version,
+                    'generated_at' => $snapshot->generated_at?->toISOString(),
+                ] : null,
+            ];
+        }, $templates));
     }
 
     private function visibleQuickReports(User $user): array
@@ -118,11 +189,6 @@ class ReportCatalogService
     private function visibleInsights(User $user): array
     {
         return array_values(array_filter($this->insights(), fn (array $insight) => $user->can($insight['permission'])));
-    }
-
-    private function canAccess(User $user, array $permissions): bool
-    {
-        return collect($permissions)->contains(fn (string $permission) => $user->can($permission));
     }
 
     private function categories(array $templates): array
@@ -190,9 +256,9 @@ class ReportCatalogService
                         : (string) $row->status;
 
                     return [
-                    'value' => $status,
-                    'label' => __('labels.beneficiary_statuses.'.$status),
-                    'count' => (int) $row->total,
+                        'value' => $status,
+                        'label' => __('labels.beneficiary_statuses.'.$status),
+                        'count' => (int) $row->total,
                     ];
                 })
                 ->values()
@@ -255,20 +321,6 @@ class ReportCatalogService
             'support_status',
             'funding_status',
         ]);
-    }
-
-    private function templates(): array
-    {
-        return [
-            ['key' => 'beneficiary-summary', 'name' => __('labels.report_templates.beneficiary_summary'), 'category' => 'beneficiaries', 'format' => 'PDF', 'formats' => ['PDF', 'Excel', 'CSV'], 'permissions' => ['beneficiaries.view'], 'last_generated' => null],
-            ['key' => 'funding-gap', 'name' => __('labels.report_templates.funding_gap'), 'category' => 'funding', 'format' => 'Excel', 'formats' => ['Excel', 'CSV'], 'permissions' => ['funds.view', 'allocations.view'], 'last_generated' => null],
-            ['key' => 'school-payments', 'name' => __('labels.report_templates.school_payments'), 'category' => 'payments', 'format' => 'Excel', 'formats' => ['Excel', 'CSV'], 'permissions' => ['payments.view'], 'last_generated' => null],
-            ['key' => 'application-pipeline', 'name' => __('labels.report_templates.application_pipeline'), 'category' => 'applications', 'format' => 'PDF', 'formats' => ['PDF', 'Excel', 'CSV'], 'permissions' => ['applications.view'], 'last_generated' => null],
-            ['key' => 'donor-contributions', 'name' => __('labels.report_templates.donor_contributions'), 'category' => 'donations', 'format' => 'CSV', 'formats' => ['CSV', 'Excel'], 'permissions' => ['donations.view'], 'last_generated' => null],
-            ['key' => 'impact-summary', 'name' => __('labels.report_templates.impact_summary'), 'category' => 'impact', 'format' => 'PDF', 'formats' => ['PDF'], 'permissions' => ['impact_updates.view', 'reports.view'], 'last_generated' => null],
-            ['key' => 'schools-by-region', 'name' => __('labels.report_templates.schools_by_region'), 'category' => 'schools', 'format' => 'Excel', 'formats' => ['Excel', 'CSV'], 'permissions' => ['schools.view'], 'last_generated' => null],
-            ['key' => 'payment-audit', 'name' => __('labels.report_templates.payment_audit'), 'category' => 'payments', 'format' => 'CSV', 'formats' => ['CSV', 'Excel'], 'permissions' => ['payments.view'], 'last_generated' => null],
-        ];
     }
 
     private function quickReports(): array

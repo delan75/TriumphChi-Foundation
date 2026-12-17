@@ -2,28 +2,34 @@ import {
   CalendarPlus,
   FileText,
   ListChecks,
+  Loader2,
   RefreshCcw,
   Save,
   Search,
   Sparkles,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { DashboardPanel } from '../../components/staff/DashboardPanel';
 import { DashboardResponseModal } from '../../components/staff/DashboardResponseModal';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatusBadge } from '../../components/ui/StatusBadge';
-import type { ReportGeneratePayload } from '../../lib/api';
+import type {
+  ReportGeneratePayload,
+  ReportRequestRecord,
+  ReportSnapshotRecord,
+} from '../../lib/api';
 import { readStoredAuthUser } from '../../lib/auth';
 import { isLocale } from '../../lib/i18n';
 import { CustomReportBuilder } from './components/CustomReportBuilder';
 import { OperationalInsights } from './components/OperationalInsights';
 import { SavedReportsPanel, ScheduledReportsPanel } from './components/ReportCollections';
 import { ReportCategoryCards } from './components/ReportCategoryCards';
+import { ReportLibraryTable, type ReportLibraryAction } from './components/ReportLibraryTable';
 import { ReportQueueDrawer } from './components/ReportQueueDrawer';
-import { ReportLibraryTable } from './components/ReportLibraryTable';
+import { ReportSnapshotViewer, type ReportViewerTarget } from './components/ReportSnapshotViewer';
 import { QuickReportsGrid } from './components/QuickReportsGrid';
-import { hasAnyPermission, hasPermission } from './reportPermissions';
+import { hasPermission } from './reportPermissions';
 import {
   reportsContent,
   type OperationalInsight,
@@ -31,7 +37,6 @@ import {
   type ReportCategory,
   type ReportCategoryKey,
   type ReportTemplate,
-  type SavedReport,
 } from './reportsContent';
 import { useGenerateReport, useReportDashboard, useReportQueue } from './useReports';
 
@@ -46,6 +51,8 @@ export function ReportsPage() {
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
+  const [viewer, setViewer] = useState<ReportViewerTarget | null>(null);
+  const [busyTemplate, setBusyTemplate] = useState<string | null>(null);
   const libraryRef = useRef<HTMLDivElement | null>(null);
   const savedRef = useRef<HTMLDivElement | null>(null);
   const scheduledRef = useRef<HTMLDivElement | null>(null);
@@ -54,66 +61,41 @@ export function ReportsPage() {
   const generateReport = useGenerateReport();
   const dashboard = reportDashboardQuery.data;
 
-  const categoryLabels = useMemo(
-    () => new Map(copy.categories.map((category) => [category.key, category.label])),
-    [copy.categories],
+  const categories = useMemo<ReportCategory[]>(
+    () =>
+      (dashboard?.categories ?? []).map((category) => ({
+        key: category.key as ReportCategoryKey,
+        label: category.label,
+        available: category.available,
+        description: category.description,
+      })),
+    [dashboard?.categories],
   );
 
-  const categories = useMemo<ReportCategory[]>(() => {
-    if (!dashboard?.categories) {
-      return copy.categories.filter((category) =>
-        hasAnyPermission(permissions, category.permissions),
-      );
-    }
-
-    return dashboard.categories.map((category) => ({
-      key: category.key as ReportCategoryKey,
-      label: category.label,
-      available: category.available,
-      description: category.description,
-      permissions: [],
-    }));
-  }, [copy.categories, dashboard?.categories, permissions]);
-
   const quickReports = useMemo<QuickReport[]>(() => {
-    if (!dashboard?.quick_reports) {
-      return copy.quickReports.filter((report) => hasPermission(permissions, report.permission));
-    }
+    const categoryLabels = new Map(categories.map((category) => [category.key, category.label]));
 
-    return dashboard.quick_reports.map((report) => ({
+    return (dashboard?.quick_reports ?? []).map((report) => ({
       key: report.key,
       templateKey: report.template_key,
       title: report.title,
       description: report.description,
       category: report.category as ReportCategoryKey,
+      categoryLabel: categoryLabels.get(report.category as ReportCategoryKey) ?? report.category,
       permission: report.permission,
       severity: report.severity,
     }));
-  }, [copy.quickReports, dashboard?.quick_reports, permissions]);
+  }, [categories, dashboard?.quick_reports]);
 
-  const insights = useMemo<OperationalInsight[]>(() => {
-    if (!dashboard?.insights) {
-      return copy.insights.filter((insight) => hasPermission(permissions, insight.permission));
-    }
-
-    return dashboard.insights.map((insight) => ({
-      key: insight.key,
-      label: insight.label,
-      value: insight.value,
-      tone: insight.tone,
-      path: insight.path,
-      permission: insight.permission,
-    }));
-  }, [copy.insights, dashboard?.insights, permissions]);
+  const insights = useMemo<OperationalInsight[]>(
+    () => dashboard?.insights ?? [],
+    [dashboard?.insights],
+  );
 
   const templates = useMemo<ReportTemplate[]>(() => {
-    if (!dashboard?.templates) {
-      return copy.templates.filter((template) =>
-        hasAnyPermission(permissions, template.permissions),
-      );
-    }
+    const categoryLabels = new Map(categories.map((category) => [category.key, category.label]));
 
-    return dashboard.templates.map((template) => {
+    return (dashboard?.templates ?? []).map((template) => {
       const category = template.category as ReportCategoryKey;
 
       return {
@@ -121,30 +103,24 @@ export function ReportsPage() {
         name: template.name,
         category,
         categoryLabel: categoryLabels.get(category) ?? template.category,
-        lastGenerated: template.last_generated ?? '-',
         format: template.format,
         formats: template.formats,
-        permissions: template.permissions,
+        filters: template.filters,
+        columns: template.columns,
+        defaultSort: template.default_sort,
+        lastGenerated: template.last_generated ?? null,
+        latestSnapshot: template.latest_snapshot ?? null,
       };
     });
-  }, [categoryLabels, copy.templates, dashboard?.templates, permissions]);
+  }, [categories, dashboard?.templates]);
 
   const queue = useMemo(
     () => reportQueueQuery.data ?? dashboard?.queue ?? [],
     [reportQueueQuery.data, dashboard?.queue],
   );
-  const savedReports = useMemo<SavedReport[]>(() => {
-    const completed =
-      dashboard?.saved_reports ?? queue.filter((request) => request.status === 'completed');
-
-    return completed.map((request) => ({
-      title: request.title,
-      status: request.status_label ?? request.status,
-      generatedAt: request.completed_at ?? request.queued_at ?? '-',
-      owner: user?.name ?? '-',
-      format: request.format,
-    }));
-  }, [dashboard?.saved_reports, queue, user?.name]);
+  const pendingCount = queue.filter(
+    (request) => request.status === 'queued' || request.status === 'processing',
+  ).length;
 
   const visibleTemplates = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
@@ -156,52 +132,90 @@ export function ReportsPage() {
           return true;
         }
 
-        return [template.name, template.categoryLabel, template.format, template.key]
+        return [template.name, template.categoryLabel, template.key]
           .join(' ')
           .toLowerCase()
           .includes(normalizedSearch);
       });
   }, [activeCategory, search, templates]);
 
-  const queueReport = async (payload: ReportGeneratePayload, label: string) => {
-    try {
-      const reportRequest = await generateReport.mutateAsync(payload);
+  /**
+   * Sends a request and shows its result. A report that was already generated with the
+   * same parameters comes back at once with its saved version; otherwise the viewer
+   * follows the request until its snapshot is ready.
+   */
+  const requestReport = useCallback(
+    async (payload: ReportGeneratePayload) => {
+      setBusyTemplate(payload.template_key);
 
-      setNotice({
-        title: copy.notice.title,
-        message: `${label || reportRequest.title} - ${copy.notice.body}`,
-      });
-      setQueueOpen(true);
-    } catch (error) {
-      setNotice({
-        title: copy.accessDeniedTitle,
-        message: error instanceof Error ? error.message : copy.accessDeniedBody,
-      });
-    }
-  };
+      try {
+        const request = await generateReport.mutateAsync(payload);
+        setViewer({ requestUuid: request.uuid });
+      } catch (error) {
+        setNotice({
+          title: copy.notice.title,
+          message: error instanceof Error ? error.message : copy.viewer.failed,
+        });
+      } finally {
+        setBusyTemplate(null);
+      }
+    },
+    [copy.notice.title, copy.viewer.failed, generateReport],
+  );
 
   const handleQuickReport = (report: QuickReport) => {
-    const templateKey = report.templateKey ?? report.key;
-    const template = templates.find((item) => item.key === templateKey);
+    const template = templates.find((item) => item.key === report.templateKey);
 
-    void queueReport(
-      {
-        template_key: templateKey,
-        format: template?.format ?? 'PDF',
-        source: 'quick_report',
-      },
-      report.title,
-    );
+    void requestReport({
+      template_key: report.templateKey,
+      format: template?.format ?? 'PDF',
+      source: 'quick_report',
+    });
   };
 
-  const handleTemplateAction = (report: ReportTemplate, action: 'view' | 'generate') => {
-    void queueReport(
-      {
-        template_key: report.key,
-        format: report.format,
-        source: action === 'view' ? 'report_library_view' : 'report_library_generate',
-      },
-      `${action === 'view' ? copy.actions.view : report.format}: ${report.name}`,
+  const handleTemplateAction = (report: ReportTemplate, action: ReportLibraryAction) => {
+    if (action === 'view' && report.latestSnapshot) {
+      setViewer({ snapshotUuid: report.latestSnapshot.uuid });
+      return;
+    }
+
+    void requestReport({
+      template_key: report.key,
+      format: report.format,
+      regenerate: action === 'regenerate',
+      source: action === 'regenerate' ? 'report_library_regenerate' : 'report_library_generate',
+    });
+  };
+
+  const regenerateSnapshot = (snapshot: ReportSnapshotRecord) => {
+    void requestReport({
+      template_key: snapshot.template_key,
+      format: templates.find((item) => item.key === snapshot.template_key)?.format ?? 'PDF',
+      filters: snapshot.parameters.filters,
+      fields: snapshot.parameters.columns,
+      sort: snapshot.parameters.sort?.direction,
+      regenerate: true,
+      source: 'report_viewer_regenerate',
+    });
+  };
+
+  const retryRequest = (request: ReportRequestRecord) => {
+    void requestReport({
+      template_key: request.template_key,
+      format: request.format,
+      filters: request.filters,
+      fields: request.fields,
+      regenerate: request.regenerate,
+      source: 'report_viewer_retry',
+    });
+  };
+
+  const openQueuedRequest = (request: ReportRequestRecord) => {
+    setQueueOpen(false);
+    setViewer(
+      request.snapshot_uuid
+        ? { snapshotUuid: request.snapshot_uuid }
+        : { requestUuid: request.uuid },
     );
   };
 
@@ -216,6 +230,9 @@ export function ReportsPage() {
     );
   }
 
+  const secondaryButton =
+    'focus-ring inline-flex min-h-11 items-center gap-2 rounded-md border border-ink-200 bg-white px-4 text-sm font-bold text-ink-700 transition hover:bg-ink-50';
+
   return (
     <section className="space-y-6">
       <PageHeader
@@ -223,16 +240,13 @@ export function ReportsPage() {
         description={copy.description}
         action={
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setQueueOpen(true)}
-              className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-md border border-ink-200 bg-white px-4 text-sm font-bold text-ink-700 transition hover:bg-ink-50"
-            >
+            <button type="button" onClick={() => setQueueOpen(true)} className={secondaryButton}>
               <ListChecks className="h-4 w-4" aria-hidden="true" />
               {copy.actions.openQueue}
-              {queue.length ? (
-                <span className="rounded-full bg-foundation-50 px-2 py-0.5 text-xs text-foundation-700">
-                  {queue.length}
+              {pendingCount ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-foundation-50 px-2 py-0.5 text-xs text-foundation-700">
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  {pendingCount}
                 </span>
               ) : null}
             </button>
@@ -251,7 +265,7 @@ export function ReportsPage() {
               onClick={() =>
                 savedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
               }
-              className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-md border border-ink-200 bg-white px-4 text-sm font-bold text-ink-700 transition hover:bg-ink-50"
+              className={secondaryButton}
             >
               <Save className="h-4 w-4" aria-hidden="true" />
               {copy.savedReports}
@@ -261,7 +275,7 @@ export function ReportsPage() {
               onClick={() =>
                 scheduledRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
               }
-              className="focus-ring inline-flex min-h-11 items-center gap-2 rounded-md border border-ink-200 bg-white px-4 text-sm font-bold text-ink-700 transition hover:bg-ink-50"
+              className={secondaryButton}
             >
               <CalendarPlus className="h-4 w-4" aria-hidden="true" />
               {copy.scheduleReport}
@@ -282,149 +296,191 @@ export function ReportsPage() {
 
       <ReportQueueDrawer
         copy={copy}
+        locale={activeLocale}
         isOpen={queueOpen}
         isLoading={reportQueueQuery.isLoading}
         queue={queue}
         onClose={() => setQueueOpen(false)}
+        onOpen={openQueuedRequest}
       />
 
-      <DashboardPanel
-        title={copy.sections.summary}
-        description={copy.sections.summaryDescription}
-        bodyClassName="p-4"
-      >
-        <ReportCategoryCards
-          copy={copy}
-          categories={categories}
-          activeCategory={activeCategory}
-          onSelect={setActiveCategory}
-        />
-      </DashboardPanel>
+      <ReportSnapshotViewer
+        copy={copy}
+        locale={activeLocale}
+        target={viewer}
+        isRegenerating={generateReport.isPending}
+        onClose={() => setViewer(null)}
+        onOpenSnapshot={(uuid) => setViewer({ snapshotUuid: uuid })}
+        onRegenerate={regenerateSnapshot}
+        onRetry={retryRequest}
+      />
 
-      <DashboardPanel
-        title={copy.sections.insights}
-        description={copy.sections.insightsDescription}
-        action={<StatusBadge label={`${insights.length}`} tone="warning" />}
-        bodyClassName="p-4"
-      >
-        <OperationalInsights copy={copy} insights={insights} locale={activeLocale} />
-      </DashboardPanel>
-
-      <DashboardPanel
-        title={copy.sections.quick}
-        description={copy.sections.quickDescription}
-        bodyClassName="p-4"
-      >
-        <QuickReportsGrid copy={copy} reports={quickReports} onGenerate={handleQuickReport} />
-      </DashboardPanel>
-
-      <div ref={libraryRef} className="scroll-mt-24">
-        <DashboardPanel
-          title={copy.sections.library}
-          description={copy.sections.libraryDescription}
-          className="min-w-0"
-          action={
+      {reportDashboardQuery.isLoading ? (
+        <DashboardPanel title={copy.sections.summary}>
+          <p role="status" className="flex items-center gap-2 text-sm font-semibold text-ink-500">
+            <Loader2 className="h-4 w-4 animate-spin text-foundation-700" aria-hidden="true" />
+            {copy.loading}
+          </p>
+        </DashboardPanel>
+      ) : reportDashboardQuery.isError ? (
+        <DashboardPanel title={copy.loadFailed}>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-red-700">{reportDashboardQuery.error.message}</p>
             <button
               type="button"
-              onClick={() => {
-                setSearch('');
-                setActiveCategory('all');
-              }}
-              className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-md border border-ink-200 px-3 text-sm font-bold text-ink-700 transition hover:bg-ink-50"
+              onClick={() => void reportDashboardQuery.refetch()}
+              className={secondaryButton}
             >
               <RefreshCcw className="h-4 w-4" aria-hidden="true" />
-              {copy.actions.clear}
+              {copy.retry}
             </button>
-          }
-          bodyClassName="min-w-0 p-4"
-        >
-          <div className="mb-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]">
-            <label className="block">
-              <span className="text-xs font-bold uppercase text-ink-500">
-                {copy.filters.search}
-              </span>
-              <div className="focus-within:ring-focus mt-1 flex min-h-11 items-center gap-2 rounded-md border border-ink-200 bg-white px-3">
-                <Search className="h-4 w-4 text-ink-400" aria-hidden="true" />
-                <input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={copy.filters.searchPlaceholder}
-                  className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-ink-900 outline-hidden placeholder:text-ink-400"
-                />
-              </div>
-            </label>
-            <label className="block">
-              <span className="text-xs font-bold uppercase text-ink-500">
-                {copy.filters.category}
-              </span>
-              <select
-                value={activeCategory}
-                onChange={(event) => setActiveCategory(event.target.value as ReportCategoryKey)}
-                className="focus-ring mt-1 min-h-11 w-full rounded-md border border-ink-200 bg-white px-3 text-sm font-semibold text-ink-800"
-              >
-                <option value="all">{copy.filters.all}</option>
-                {categories.map((category) => (
-                  <option key={category.key} value={category.key}>
-                    {category.label}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
-
-          <ReportLibraryTable
-            copy={copy}
-            reports={visibleTemplates}
-            onAction={handleTemplateAction}
-          />
         </DashboardPanel>
-      </div>
-
-      <DashboardPanel
-        title={copy.sections.builder}
-        description={copy.sections.builderDescription}
-        action={<Sparkles className="h-5 w-5 text-foundation-700" aria-hidden="true" />}
-        bodyClassName="p-4"
-      >
-        <CustomReportBuilder
-          copy={copy}
-          templates={templates}
-          filterOptions={dashboard?.filter_options}
-          isWorking={generateReport.isPending}
-          onGenerate={(payload, label) => void queueReport(payload, label)}
-        />
-      </DashboardPanel>
-
-      <div className="grid gap-6 xl:grid-cols-2">
-        <div ref={savedRef} className="scroll-mt-24">
+      ) : (
+        <>
           <DashboardPanel
-            title={copy.sections.saved}
-            description={copy.sections.savedDescription}
+            title={copy.sections.summary}
+            description={copy.sections.summaryDescription}
             bodyClassName="p-4"
           >
-            <SavedReportsPanel
+            <ReportCategoryCards
               copy={copy}
-              reports={savedReports}
-              onDownload={(label) => {
-                setNotice({
-                  title: copy.notice.title,
-                  message: `${label} - ${copy.notice.body}`,
-                });
-              }}
+              categories={categories}
+              activeCategory={activeCategory}
+              onSelect={setActiveCategory}
             />
           </DashboardPanel>
-        </div>
 
-        <div ref={scheduledRef} className="scroll-mt-24">
           <DashboardPanel
-            title={copy.sections.scheduled}
-            description={copy.sections.scheduledDescription}
+            title={copy.sections.insights}
+            description={copy.sections.insightsDescription}
+            action={<StatusBadge label={`${insights.length}`} tone="warning" />}
             bodyClassName="p-4"
           >
-            <ScheduledReportsPanel copy={copy} reports={[]} />
+            <OperationalInsights copy={copy} insights={insights} locale={activeLocale} />
           </DashboardPanel>
-        </div>
-      </div>
+
+          <DashboardPanel
+            title={copy.sections.quick}
+            description={copy.sections.quickDescription}
+            bodyClassName="p-4"
+          >
+            <QuickReportsGrid
+              copy={copy}
+              reports={quickReports}
+              busyTemplate={busyTemplate}
+              onGenerate={handleQuickReport}
+            />
+          </DashboardPanel>
+
+          <div ref={libraryRef} className="scroll-mt-24">
+            <DashboardPanel
+              title={copy.sections.library}
+              description={copy.sections.libraryDescription}
+              className="min-w-0"
+              action={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setActiveCategory('all');
+                  }}
+                  className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-md border border-ink-200 px-3 text-sm font-bold text-ink-700 transition hover:bg-ink-50"
+                >
+                  <RefreshCcw className="h-4 w-4" aria-hidden="true" />
+                  {copy.actions.clear}
+                </button>
+              }
+              bodyClassName="min-w-0 p-4"
+            >
+              <div className="mb-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]">
+                <label className="block">
+                  <span className="text-xs font-bold uppercase text-ink-500">
+                    {copy.filters.search}
+                  </span>
+                  <div className="focus-within:ring-focus mt-1 flex min-h-11 items-center gap-2 rounded-md border border-ink-200 bg-white px-3">
+                    <Search className="h-4 w-4 text-ink-400" aria-hidden="true" />
+                    <input
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      placeholder={copy.filters.searchPlaceholder}
+                      className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-ink-900 outline-hidden placeholder:text-ink-400"
+                    />
+                  </div>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-bold uppercase text-ink-500">
+                    {copy.filters.category}
+                  </span>
+                  <select
+                    value={activeCategory}
+                    onChange={(event) => setActiveCategory(event.target.value as ReportCategoryKey)}
+                    className="focus-ring mt-1 min-h-11 w-full rounded-md border border-ink-200 bg-white px-3 text-sm font-semibold text-ink-800"
+                  >
+                    <option value="all">{copy.filters.all}</option>
+                    {categories.map((category) => (
+                      <option key={category.key} value={category.key}>
+                        {category.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <ReportLibraryTable
+                copy={copy}
+                locale={activeLocale}
+                reports={visibleTemplates}
+                busyKey={busyTemplate}
+                onAction={handleTemplateAction}
+              />
+            </DashboardPanel>
+          </div>
+
+          <DashboardPanel
+            title={copy.sections.builder}
+            description={copy.sections.builderDescription}
+            action={<Sparkles className="h-5 w-5 text-foundation-700" aria-hidden="true" />}
+            bodyClassName="p-4"
+          >
+            <CustomReportBuilder
+              key={templates.map((template) => template.key).join('|')}
+              copy={copy}
+              templates={templates}
+              filterOptions={dashboard?.filter_options}
+              isWorking={generateReport.isPending}
+              onGenerate={(payload) => void requestReport(payload)}
+            />
+          </DashboardPanel>
+
+          <div className="grid gap-6 xl:grid-cols-2">
+            <div ref={savedRef} className="min-w-0 scroll-mt-24">
+              <DashboardPanel
+                title={copy.sections.saved}
+                description={copy.sections.savedDescription}
+                bodyClassName="p-4"
+              >
+                <SavedReportsPanel
+                  copy={copy}
+                  locale={activeLocale}
+                  reports={dashboard?.saved_reports ?? []}
+                  onOpen={(uuid) => setViewer({ snapshotUuid: uuid })}
+                />
+              </DashboardPanel>
+            </div>
+
+            <div ref={scheduledRef} className="min-w-0 scroll-mt-24">
+              <DashboardPanel
+                title={copy.sections.scheduled}
+                description={copy.sections.scheduledDescription}
+                bodyClassName="p-4"
+              >
+                <ScheduledReportsPanel copy={copy} reports={[]} />
+              </DashboardPanel>
+            </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }

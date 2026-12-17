@@ -19,11 +19,14 @@ class ReportRequest extends Model
         'progress',
         'filters',
         'fields',
+        'parameters_hash',
+        'report_snapshot_id',
         'metadata',
         'queued_at',
         'started_at',
         'completed_at',
         'failed_at',
+        'error_message',
         'expires_at',
     ];
 
@@ -44,5 +47,10 @@ class ReportRequest extends Model
     public function requester()
     {
         return $this->belongsTo(User::class, 'requested_by');
+    }
+
+    public function snapshot()
+    {
+        return $this->belongsTo(ReportSnapshot::class, 'report_snapshot_id');
     }
 }
