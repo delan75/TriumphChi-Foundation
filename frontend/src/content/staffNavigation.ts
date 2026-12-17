@@ -55,7 +55,7 @@ export const staffNavigation: StaffNavigationItem[] = [
     key: 'funding',
     icon: HandCoins,
     path: '/staff/funding',
-    permission: 'funds.view',
+    permission: 'donations.view',
     group: 'operations',
   },
   {
@@ -76,7 +76,7 @@ export const staffNavigation: StaffNavigationItem[] = [
     key: 'reports',
     icon: ShieldCheck,
     path: '/staff/reports',
-    permission: 'impact_updates.view',
+    permission: 'reports.view',
     group: 'operations',
   },
   {
