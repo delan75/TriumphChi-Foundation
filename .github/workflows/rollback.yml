@@ -1,0 +1,87 @@
+name: Rollback
+
+# Makes an earlier release live again. Run it from the branch that owns the
+# environment: dev for staging, main for production. Database migrations are
+# not reversed; restore a dump from backups/db on the server if a migration
+# must be undone. See docs/deployment.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to roll back
+        type: choice
+        options: [staging, production]
+        required: true
+      release:
+        description: Release id to restore (leave blank for the release before the live one)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: Roll back ${{ inputs.environment }}
+    if: ${{ !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ inputs.environment == 'production' && 'https://triumphchi.org' || 'https://staging.triumphchi.org' }}
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      RELEASE: ${{ inputs.release }}
+      SITE_URL: ${{ inputs.environment == 'production' && 'https://triumphchi.org' || 'https://staging.triumphchi.org' }}
+      API_URL: ${{ inputs.environment == 'production' && 'https://api.triumphchi.org' || 'https://api.staging.triumphchi.org' }}
+      DEPLOY_APP_ROOT: ${{ vars.DEPLOY_APP_ROOT }}
+      DEPLOY_FRONTEND_DOCROOT: ${{ vars.DEPLOY_FRONTEND_DOCROOT }}
+      DEPLOY_PHP_BIN: ${{ vars.DEPLOY_PHP_BIN || 'php' }}
+    steps:
+      - name: Check branch
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          expected=refs/heads/dev
+          [ "$ENVIRONMENT" = production ] && expected=refs/heads/main
+          if [ "$REF" != "$expected" ]; then
+            echo "::error::Roll back $ENVIRONMENT from ${expected#refs/heads/}, not ${REF#refs/heads/}."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Connect to deploy host
+        uses: ./.github/actions/deploy-ssh
+        with:
+          private-key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          host: ${{ secrets.DEPLOY_SSH_HOST }}
+          port: ${{ vars.DEPLOY_SSH_PORT || '21098' }}
+          user: ${{ secrets.DEPLOY_SSH_USER }}
+          known-hosts: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+
+      - name: Releases before rollback
+        run: bash deploy/invoke-remote.sh status
+
+      - name: Roll back
+        run: |
+          if [ -n "$RELEASE" ]; then
+            bash deploy/invoke-remote.sh rollback "$RELEASE"
+          else
+            bash deploy/invoke-remote.sh rollback
+          fi
+
+      - name: Smoke test API
+        run: bash deploy/smoke-test.sh "$SITE_URL" "$API_URL"
+
+      - name: Remove SSH key
+        if: ${{ always() }}
+        run: rm -f ~/.ssh/deploy_key

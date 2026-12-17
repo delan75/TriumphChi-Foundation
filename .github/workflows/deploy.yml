@@ -1,0 +1,231 @@
+name: Deploy
+
+# dev  -> staging    https://staging.triumphchi.org   (API https://api.staging.triumphchi.org)
+# main -> production https://triumphchi.org           (API https://api.triumphchi.org)
+#
+# Every run re-tests the pushed commit, builds a release for its environment,
+# uploads it over SSH, migrates, switches the live symlink and smoke-tests the
+# public URLs, rolling back if they fail. Runs for one environment queue behind
+# each other; a newer queued run replaces an older queued one.
+# Setup, secrets and runbook: docs/deployment.md
+
+on:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref_name == 'main' && 'production' || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  target:
+    name: Resolve target
+    if: ${{ !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.map.outputs.environment }}
+      mode: ${{ steps.map.outputs.mode }}
+      site_url: ${{ steps.map.outputs.site_url }}
+      api_url: ${{ steps.map.outputs.api_url }}
+    steps:
+      - name: Map branch to environment
+        id: map
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          case "$REF" in
+            refs/heads/main)
+              environment=production; mode=production
+              site_url=https://triumphchi.org; api_url=https://api.triumphchi.org ;;
+            refs/heads/dev)
+              environment=staging; mode=staging
+              site_url=https://staging.triumphchi.org; api_url=https://api.staging.triumphchi.org ;;
+            *)
+              echo "::error::Deployments run from dev (staging) or main (production) only, not $REF."
+              exit 1 ;;
+          esac
+          {
+            echo "environment=$environment"
+            echo "mode=$mode"
+            echo "site_url=$site_url"
+            echo "api_url=$api_url"
+          } >> "$GITHUB_OUTPUT"
+          echo "Target: $environment ($site_url)"
+
+  backend-ci:
+    name: Backend CI
+    needs: target
+    uses: ./.github/workflows/backend-ci.yml
+
+  frontend-ci:
+    name: Frontend CI
+    needs: target
+    uses: ./.github/workflows/frontend-ci.yml
+
+  build:
+    name: Build ${{ needs.target.outputs.environment }} release
+    needs: [target, backend-ci, frontend-ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: composer:v2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        env:
+          MODE: ${{ needs.target.outputs.mode }}
+          # Optional repository variables. Unset ones keep the defaults in src/lib/publicContact.ts.
+          CONTACT_EMAIL: ${{ vars.VITE_PUBLIC_CONTACT_EMAIL }}
+          CONTACT_PHONE_DISPLAY: ${{ vars.VITE_PUBLIC_CONTACT_PHONE_DISPLAY }}
+          CONTACT_PHONE_TEL: ${{ vars.VITE_PUBLIC_CONTACT_PHONE_TEL }}
+          CONTACT_LOCATION_EN: ${{ vars.VITE_PUBLIC_CONTACT_LOCATION_EN }}
+          CONTACT_LOCATION_FR: ${{ vars.VITE_PUBLIC_CONTACT_LOCATION_FR }}
+          CONTACT_RESPONSE_TIME_EN: ${{ vars.VITE_PUBLIC_CONTACT_RESPONSE_TIME_EN }}
+          CONTACT_RESPONSE_TIME_FR: ${{ vars.VITE_PUBLIC_CONTACT_RESPONSE_TIME_FR }}
+        run: |
+          local_env=".env.$MODE.local"
+          : > "$local_env"
+          add() { if [ -n "$2" ]; then printf '%s=%s\n' "$1" "$2" >> "$local_env"; fi; }
+          add VITE_PUBLIC_CONTACT_EMAIL "$CONTACT_EMAIL"
+          add VITE_PUBLIC_CONTACT_PHONE_DISPLAY "$CONTACT_PHONE_DISPLAY"
+          add VITE_PUBLIC_CONTACT_PHONE_TEL "$CONTACT_PHONE_TEL"
+          add VITE_PUBLIC_CONTACT_LOCATION_EN "$CONTACT_LOCATION_EN"
+          add VITE_PUBLIC_CONTACT_LOCATION_FR "$CONTACT_LOCATION_FR"
+          add VITE_PUBLIC_CONTACT_RESPONSE_TIME_EN "$CONTACT_RESPONSE_TIME_EN"
+          add VITE_PUBLIC_CONTACT_RESPONSE_TIME_FR "$CONTACT_RESPONSE_TIME_FR"
+          npm run build -- --mode "$MODE"
+
+      - name: Package release
+        env:
+          ENVIRONMENT: ${{ needs.target.outputs.environment }}
+          API_URL: ${{ needs.target.outputs.api_url }}
+        run: bash deploy/package-release.sh "$RUNNER_TEMP/release.tar.gz"
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ needs.target.outputs.environment }}-${{ github.sha }}
+          path: ${{ runner.temp }}/release.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  deploy:
+    name: Deploy to ${{ needs.target.outputs.environment }}
+    needs: [target, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: ${{ needs.target.outputs.environment }}
+      url: ${{ needs.target.outputs.site_url }}
+    env:
+      ENVIRONMENT: ${{ needs.target.outputs.environment }}
+      SITE_URL: ${{ needs.target.outputs.site_url }}
+      API_URL: ${{ needs.target.outputs.api_url }}
+      DEPLOY_APP_ROOT: ${{ vars.DEPLOY_APP_ROOT }}
+      DEPLOY_FRONTEND_DOCROOT: ${{ vars.DEPLOY_FRONTEND_DOCROOT }}
+      DEPLOY_PHP_BIN: ${{ vars.DEPLOY_PHP_BIN || 'php' }}
+      DEPLOY_KEEP_RELEASES: ${{ vars.DEPLOY_KEEP_RELEASES || '5' }}
+      DEPLOY_DB_BACKUP: ${{ vars.DEPLOY_DB_BACKUP || (needs.target.outputs.environment == 'production' && 'true' || 'false') }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check environment settings
+        run: |
+          missing=()
+          [ -n "$DEPLOY_APP_ROOT" ] || missing+=(DEPLOY_APP_ROOT)
+          [ -n "$DEPLOY_FRONTEND_DOCROOT" ] || missing+=(DEPLOY_FRONTEND_DOCROOT)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing variables in the '$ENVIRONMENT' environment: ${missing[*]}. See docs/deployment.md."
+            exit 1
+          fi
+          echo "release_id=$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Download release artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.target.outputs.environment }}-${{ github.sha }}
+          path: ${{ runner.temp }}/release
+
+      - name: Connect to deploy host
+        uses: ./.github/actions/deploy-ssh
+        with:
+          private-key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          host: ${{ secrets.DEPLOY_SSH_HOST }}
+          port: ${{ vars.DEPLOY_SSH_PORT || '21098' }}
+          user: ${{ secrets.DEPLOY_SSH_USER }}
+          known-hosts: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+
+      - name: Upload release
+        run: bash deploy/invoke-remote.sh upload "$release_id" "$RUNNER_TEMP/release/release.tar.gz"
+
+      - name: Install release on server
+        id: install
+        run: bash deploy/invoke-remote.sh deploy "$release_id"
+
+      - name: Set up Node.js for smoke tests
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Smoke test public URLs
+        id: smoke
+        run: |
+          mkdir -p frontend/dist
+          tar -xzf "$RUNNER_TEMP/release/release.tar.gz" -C frontend/dist --strip-components=2 ./frontend
+          bash deploy/smoke-test.sh "$SITE_URL" "$API_URL"
+
+      - name: Roll back after failed smoke test
+        if: ${{ failure() && steps.install.outcome == 'success' && steps.smoke.outcome == 'failure' }}
+        run: bash deploy/invoke-remote.sh rollback
+
+      - name: Summary
+        if: ${{ always() }}
+        env:
+          INSTALL: ${{ steps.install.outcome }}
+          SMOKE: ${{ steps.smoke.outcome }}
+        run: |
+          {
+            echo "### ${ENVIRONMENT^} deployment"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Commit | \`${GITHUB_SHA::7}\` |"
+            echo "| Release | \`${release_id:-not created}\` |"
+            echo "| Site | $SITE_URL |"
+            echo "| API | $API_URL |"
+            echo "| Install | ${INSTALL:-skipped} |"
+            echo "| Smoke tests | ${SMOKE:-skipped} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove SSH key
+        if: ${{ always() }}
+        run: rm -f ~/.ssh/deploy_key
