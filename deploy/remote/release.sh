@@ -16,6 +16,13 @@
 #   APP_ROOT          Release root, relative to $HOME or absolute. Required.
 #   FRONTEND_DOCROOT  Document root serving the React build, relative to $HOME or
 #                     absolute. Required for deploy and rollback.
+#   API_DOCROOT       Optional document root of the API host. When set, deploy
+#                     makes it a symlink to current/backend/public. A real
+#                     directory there is replaced only if it holds nothing but
+#                     cPanel placeholders (.well-known, cgi-bin, .htaccess); it
+#                     is moved to backups/, never deleted. Leave it unset when
+#                     the API domain's document root already points at
+#                     current/backend/public.
 #   EXPECTED_APP_ENV  APP_ENV that shared/.env must declare. Required for deploy.
 #   PHP_BIN           PHP CLI binary. Default: php
 #   KEEP_RELEASES     Releases kept on disk. Default: 5, minimum 2.
@@ -93,6 +100,53 @@ load_docroot() {
     "$HOME/") die "FRONTEND_DOCROOT must not be the home directory." ;;
     "$APP_ROOT"/*) die "FRONTEND_DOCROOT must not be inside APP_ROOT." ;;
   esac
+  API_LINK=""
+  if [ -n "${API_DOCROOT:-}" ]; then
+    require_plain_path API_DOCROOT "$API_DOCROOT"
+    API_LINK="$(abs_path "$API_DOCROOT")"
+    case "$API_LINK/" in
+      "$HOME/") die "API_DOCROOT must not be the home directory." ;;
+      "$APP_ROOT"/*) die "API_DOCROOT must not be inside APP_ROOT." ;;
+      "$DOCROOT"/*) die "API_DOCROOT must not be inside FRONTEND_DOCROOT." ;;
+    esac
+    case "$DOCROOT/" in
+      "$API_LINK"/*) die "FRONTEND_DOCROOT must not be inside API_DOCROOT." ;;
+    esac
+  fi
+}
+
+# The API docroot either already points at the live release, or is a fresh
+# cPanel folder with nothing that matters in it. Anything else is left alone.
+check_api_docroot() {
+  [ -n "$API_LINK" ] || return 0
+  if [ -L "$API_LINK" ]; then return 0; fi
+  [ -e "$API_LINK" ] || return 0
+  [ -d "$API_LINK" ] || die "API_DOCROOT ${API_LINK#"$HOME"/} exists and is not a directory."
+  local entry name
+  for entry in "$API_LINK"/* "$API_LINK"/.[!.]*; do
+    [ -e "$entry" ] || continue
+    name="${entry##*/}"
+    case "$name" in
+      .well-known | cgi-bin | .htaccess) ;;
+      *) die "API_DOCROOT ${API_LINK#"$HOME"/} holds '$name', so it was left alone. Move its contents away, or point the API domain's document root at ${APP_ROOT#"$HOME"/}/current/backend/public in cPanel and unset DEPLOY_API_DOCROOT." ;;
+    esac
+  done
+}
+
+link_api_docroot() {
+  [ -n "$API_LINK" ] || return 0
+  local target="$APP_ROOT/current/backend/public" aside
+  if [ -L "$API_LINK" ] && [ "$(readlink "$API_LINK")" = "$target" ]; then return 0; fi
+  if [ -d "$API_LINK" ] && [ ! -L "$API_LINK" ]; then
+    carry_handler_block "$API_LINK/.htaccess" "$target/.htaccess"
+    aside="$BACKUPS/docroot-${API_LINK##*/}-$(date -u +%Y%m%dT%H%M%SZ)"
+    mv "$API_LINK" "$aside"
+    log "Moved the placeholder API docroot to ${aside#"$HOME"/}"
+  fi
+  mkdir -p "$(dirname "$API_LINK")"
+  ln -sfn "$target" "$API_LINK.next"
+  mv -Tf "$API_LINK.next" "$API_LINK"
+  log "API docroot ${API_LINK#"$HOME"/} now serves ${target#"$HOME"/}"
 }
 
 valid_id() { [[ "$1" =~ $ID_PATTERN ]]; }
@@ -327,6 +381,7 @@ cmd_deploy() {
   fi
 
   check_environment "$release"
+  check_api_docroot
   log "Caching configuration, routes, events and views"
   artisan "$release" optimize
   if [ "$DB_BACKUP" = "true" ]; then backup_database "$release"; fi
@@ -335,6 +390,7 @@ cmd_deploy() {
 
   switch_current "$RELEASE_ID"
   SWITCHED=1
+  link_api_docroot
   publish_frontend "$RELEASE_ID"
   restart_queue "$RELEASE_ID"
   prune

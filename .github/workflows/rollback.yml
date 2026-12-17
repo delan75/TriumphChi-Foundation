@@ -38,7 +38,7 @@ jobs:
       ENVIRONMENT: ${{ inputs.environment }}
       RELEASE: ${{ inputs.release }}
       SITE_URL: ${{ inputs.environment == 'production' && 'https://triumphchi.org' || 'https://staging.triumphchi.org' }}
-      API_URL: ${{ inputs.environment == 'production' && 'https://api.triumphchi.org' || 'https://api.staging.triumphchi.org' }}
+      API_URL: ${{ inputs.environment == 'production' && 'https://api.triumphchi.org' || 'https://apistaging.triumphchi.org' }}
       DEPLOY_APP_ROOT: ${{ vars.DEPLOY_APP_ROOT }}
       DEPLOY_FRONTEND_DOCROOT: ${{ vars.DEPLOY_FRONTEND_DOCROOT }}
       DEPLOY_PHP_BIN: ${{ vars.DEPLOY_PHP_BIN || 'php' }}

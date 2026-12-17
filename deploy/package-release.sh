@@ -44,12 +44,14 @@ echo "==> Frontend: build output"
 cp -a "$root/frontend/dist/." "$stage/frontend/"
 rm -f "$stage/frontend/stats.html"
 
+# Only the bundles count: source maps embed the original source, including the
+# production fallback URL in src/lib/api.ts.
 expected_api="${API_URL%/}/api/v1"
-if ! grep -rqF -- "$expected_api" "$stage/frontend/assets"; then
+if ! grep -rqF --include='*.js' -- "$expected_api" "$stage/frontend/assets"; then
   echo "::error::The frontend build does not call $expected_api. Check frontend/.env.$ENVIRONMENT and the build mode."
   exit 1
 fi
-if [ "$ENVIRONMENT" != "production" ] && grep -rqF -- "https://api.triumphchi.org/api/v1" "$stage/frontend/assets"; then
+if [ "$ENVIRONMENT" != "production" ] && grep -rqF --include='*.js' -- "https://api.triumphchi.org/api/v1" "$stage/frontend/assets"; then
   echo "::error::The $ENVIRONMENT frontend build calls the production API."
   exit 1
 fi

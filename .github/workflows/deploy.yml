@@ -1,6 +1,6 @@
 name: Deploy
 
-# dev  -> staging    https://staging.triumphchi.org   (API https://api.staging.triumphchi.org)
+# dev  -> staging    https://staging.triumphchi.org   (API https://apistaging.triumphchi.org)
 # main -> production https://triumphchi.org           (API https://api.triumphchi.org)
 #
 # Every run re-tests the pushed commit, builds a release for its environment,
@@ -43,7 +43,7 @@ jobs:
               site_url=https://triumphchi.org; api_url=https://api.triumphchi.org ;;
             refs/heads/dev)
               environment=staging; mode=staging
-              site_url=https://staging.triumphchi.org; api_url=https://api.staging.triumphchi.org ;;
+              site_url=https://staging.triumphchi.org; api_url=https://apistaging.triumphchi.org ;;
             *)
               echo "::error::Deployments run from dev (staging) or main (production) only, not $REF."
               exit 1 ;;
@@ -149,6 +149,7 @@ jobs:
       API_URL: ${{ needs.target.outputs.api_url }}
       DEPLOY_APP_ROOT: ${{ vars.DEPLOY_APP_ROOT }}
       DEPLOY_FRONTEND_DOCROOT: ${{ vars.DEPLOY_FRONTEND_DOCROOT }}
+      DEPLOY_API_DOCROOT: ${{ vars.DEPLOY_API_DOCROOT }}
       DEPLOY_PHP_BIN: ${{ vars.DEPLOY_PHP_BIN || 'php' }}
       DEPLOY_KEEP_RELEASES: ${{ vars.DEPLOY_KEEP_RELEASES || '5' }}
       DEPLOY_DB_BACKUP: ${{ vars.DEPLOY_DB_BACKUP || (needs.target.outputs.environment == 'production' && 'true' || 'false') }}

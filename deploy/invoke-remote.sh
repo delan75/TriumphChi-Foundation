@@ -9,6 +9,8 @@
 #   ENVIRONMENT              staging or production (becomes EXPECTED_APP_ENV)
 #   DEPLOY_APP_ROOT          release root on the server, relative to the SSH user's home
 #   DEPLOY_FRONTEND_DOCROOT  document root of the site, relative to the SSH user's home
+#   DEPLOY_API_DOCROOT       optional document root of the API host, made a symlink
+#                            to the live release (see deploy/remote/release.sh)
 #   DEPLOY_PHP_BIN           optional, default php
 #   DEPLOY_KEEP_RELEASES     optional, default 5
 #   DEPLOY_DB_BACKUP         optional, default false
@@ -35,6 +37,7 @@ fi
 
 settings="APP_ROOT=$(q "$DEPLOY_APP_ROOT")"
 settings+=" FRONTEND_DOCROOT=$(q "${DEPLOY_FRONTEND_DOCROOT:-}")"
+settings+=" API_DOCROOT=$(q "${DEPLOY_API_DOCROOT:-}")"
 settings+=" EXPECTED_APP_ENV=$(q "$ENVIRONMENT")"
 settings+=" PHP_BIN=$(q "${DEPLOY_PHP_BIN:-php}")"
 settings+=" KEEP_RELEASES=$(q "${DEPLOY_KEEP_RELEASES:-5}")"
