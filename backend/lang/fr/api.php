@@ -113,6 +113,17 @@ return [
         'template_unavailable' => 'Ce rapport n est pas disponible pour votre compte.',
         'format_unavailable' => 'Ce format n est pas disponible pour le rapport selectionne.',
         'filter_unavailable' => 'Ce filtre n est pas disponible avec les donnees actuelles.',
+        'field_unavailable' => 'Une ou plusieurs colonnes choisies ne font pas partie de ce rapport.',
+        'snapshot_reused' => 'Ce rapport a deja ete genere. Affichage de la derniere version.',
+        'request_completed' => 'Rapport genere.',
+        'regeneration_queued' => 'Une nouvelle version de ce rapport a ete ajoutee a la file.',
+        'generation_failed' => 'Le rapport n a pas pu etre genere. Veuillez reessayer.',
+        'request_not_found' => 'Demande de rapport introuvable.',
+        'request_retrieved' => 'Demande de rapport recuperee avec succes.',
+        'snapshots_retrieved' => 'Historique des rapports recupere avec succes.',
+        'snapshot_retrieved' => 'Rapport recupere avec succes.',
+        'snapshot_forbidden' => 'Vous n avez pas acces a ce rapport.',
+        'export_unavailable' => 'L export Excel n est pas disponible sur ce serveur. Telechargez plutot le CSV.',
     ],
 
     'blog' => [

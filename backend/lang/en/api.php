@@ -113,6 +113,17 @@ return [
         'template_unavailable' => 'This report is not available for your account.',
         'format_unavailable' => 'This report format is not available for the selected report.',
         'filter_unavailable' => 'This filter is not available from the current data.',
+        'field_unavailable' => 'One or more of the selected columns are not part of this report.',
+        'snapshot_reused' => 'This report was already generated. Showing the latest version.',
+        'request_completed' => 'Report generated.',
+        'regeneration_queued' => 'A new version of this report has been queued.',
+        'generation_failed' => 'The report could not be generated. Please try again.',
+        'request_not_found' => 'Report request not found.',
+        'request_retrieved' => 'Report request retrieved successfully.',
+        'snapshots_retrieved' => 'Report history retrieved successfully.',
+        'snapshot_retrieved' => 'Report retrieved successfully.',
+        'snapshot_forbidden' => 'You do not have access to this report.',
+        'export_unavailable' => 'Excel export is not available on this server. Download the CSV instead.',
     ],
 
     'blog' => [
@@ -143,7 +154,7 @@ return [
         'unsafe_media' => 'One selected file looks unsafe. Please remove it and try again.',
         'unreadable_media' => 'One selected file could not be read. Please remove it and try again.',
         'unsupported_media' => 'This media type is not supported. Please choose a safe image or video file.',
-     ],
+    ],
 
     'users' => [
         'retrieved' => 'Users retrieved successfully.',
