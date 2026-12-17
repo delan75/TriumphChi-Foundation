@@ -1,4 +1,5 @@
 import type { Locale } from '../../lib/i18n';
+import type { ReportColumnOption, ReportSort } from '../../lib/api';
 
 export type ReportCategoryKey =
   | 'all'
@@ -17,15 +18,15 @@ export interface ReportCategory {
   label: string;
   available: number;
   description: string;
-  permissions: string[];
 }
 
 export interface QuickReport {
   key: string;
-  templateKey?: string;
+  templateKey: string;
   title: string;
   description: string;
   category: ReportCategoryKey;
+  categoryLabel: string;
   permission: string;
   severity: 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 }
@@ -35,10 +36,13 @@ export interface ReportTemplate {
   name: string;
   category: ReportCategoryKey;
   categoryLabel: string;
-  lastGenerated: string;
   format: string;
-  formats?: string[];
-  permissions: string[];
+  formats: string[];
+  filters: string[];
+  columns: ReportColumnOption[];
+  defaultSort: ReportSort;
+  lastGenerated: string | null;
+  latestSnapshot: { uuid: string; version: number; generated_at: string | null } | null;
 }
 
 export interface OperationalInsight {
@@ -48,14 +52,6 @@ export interface OperationalInsight {
   tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger';
   path: string;
   permission: string;
-}
-
-export interface SavedReport {
-  title: string;
-  status: string;
-  generatedAt: string;
-  owner: string;
-  format: string;
 }
 
 export interface ScheduledReport {
@@ -73,6 +69,9 @@ export interface ReportsCopy {
   scheduleReport: string;
   accessDeniedTitle: string;
   accessDeniedBody: string;
+  loading: string;
+  loadFailed: string;
+  retry: string;
   sections: {
     summary: string;
     summaryDescription: string;
@@ -101,6 +100,7 @@ export interface ReportsCopy {
     report: string;
     category: string;
     lastGenerated: string;
+    never: string;
     format: string;
     actions: string;
     empty: string;
@@ -108,184 +108,80 @@ export interface ReportsCopy {
   actions: {
     generate: string;
     view: string;
-    pdf: string;
-    excel: string;
-    csv: string;
+    open: string;
+    regenerate: string;
     download: string;
+    previewPdf: string;
     buildReport: string;
     clear: string;
     openQueue: string;
     closeQueue: string;
   };
+  /** Export formats by the extension the API serves. */
+  exports: { pdf: string; xlsx: string; csv: string };
   builder: {
     dataset: string;
-    fields: string;
-    filters: string;
+    columns: string;
+    allColumns: string;
+    noColumns: string;
     sort: string;
     output: string;
+    outputHint: string;
     region: string;
     school: string;
     academicYear: string;
     supportStatus: string;
     fundingStatus: string;
+    noFilters: string;
     ascending: string;
     descending: string;
-    selectedFields: string;
     noOptions: string;
   };
   queue: {
     queued: string;
-    readyUntil: string;
+    completed: string;
+    failed: string;
+    existingVersion: string;
+    newVersion: string;
+    version: string;
   };
+  viewer: {
+    title: string;
+    preparing: string;
+    preparingBody: string;
+    failed: string;
+    retry: string;
+    loading: string;
+    latest: string;
+    older: string;
+    newerAvailable: string;
+    openLatest: string;
+    version: string;
+    generatedAt: string;
+    generatedBy: string;
+    rows: string;
+    filters: string;
+    allRecords: string;
+    sortedBy: string;
+    summary: string;
+    preview: string;
+    showing: string;
+    noRows: string;
+    history: string;
+    viewing: string;
+    reused: string;
+    regenerateHint: string;
+    exportFailed: string;
+    close: string;
+  };
+  scheduledEmpty: string;
   notice: {
     title: string;
-    body: string;
     close: string;
     countdown: string;
     paused: string;
   };
-  categories: ReportCategory[];
-  quickReports: QuickReport[];
-  templates: ReportTemplate[];
-  insights: OperationalInsight[];
-  saved: SavedReport[];
-  scheduled: ScheduledReport[];
-  datasets: string[];
-  fields: string[];
-  formats: string[];
 }
-
-const enCategories: ReportCategory[] = [
-  {
-    key: 'applications',
-    label: 'Applications',
-    available: 42,
-    description: 'Pipeline, review time, regions, and schools.',
-    permissions: ['applications.view'],
-  },
-  {
-    key: 'beneficiaries',
-    label: 'Beneficiaries',
-    available: 18,
-    description: 'Active support, status, schools, and needs.',
-    permissions: ['beneficiaries.view'],
-  },
-  {
-    key: 'schools',
-    label: 'Schools',
-    available: 11,
-    description: 'Supported schools, students, and payments.',
-    permissions: ['schools.view'],
-  },
-  {
-    key: 'donations',
-    label: 'Donations',
-    available: 21,
-    description: 'Giving by period, currency, donor, and channel.',
-    permissions: ['donations.view'],
-  },
-  {
-    key: 'sponsorships',
-    label: 'Sponsorships',
-    available: 9,
-    description: 'Shared support, sponsor activity, and retention.',
-    permissions: ['donors.view'],
-  },
-  {
-    key: 'funding',
-    label: 'Funding',
-    available: 16,
-    description: 'Funding gaps, allocations, and fund balances.',
-    permissions: ['funds.view', 'allocations.view'],
-  },
-  {
-    key: 'payments',
-    label: 'Payments',
-    available: 14,
-    description: 'Pending, completed, failed, and school payments.',
-    permissions: ['payments.view'],
-  },
-  {
-    key: 'impact',
-    label: 'Impact',
-    available: 12,
-    description: 'Children supported, outcomes, and regions reached.',
-    permissions: ['impact_updates.view', 'reports.view'],
-  },
-  {
-    key: 'operations',
-    label: 'Operations',
-    available: 14,
-    description: 'Follow-up queues, workload, and overdue actions.',
-    permissions: ['reports.view'],
-  },
-];
-
-const frCategories: ReportCategory[] = [
-  {
-    key: 'applications',
-    label: 'Demandes',
-    available: 42,
-    description: 'Pipeline, delais de revue, regions et ecoles.',
-    permissions: ['applications.view'],
-  },
-  {
-    key: 'beneficiaries',
-    label: 'Beneficiaires',
-    available: 18,
-    description: 'Soutien actif, statuts, ecoles et besoins.',
-    permissions: ['beneficiaries.view'],
-  },
-  {
-    key: 'schools',
-    label: 'Ecoles',
-    available: 11,
-    description: 'Ecoles soutenues, eleves et paiements.',
-    permissions: ['schools.view'],
-  },
-  {
-    key: 'donations',
-    label: 'Dons',
-    available: 21,
-    description: 'Dons par periode, devise, donateur et canal.',
-    permissions: ['donations.view'],
-  },
-  {
-    key: 'sponsorships',
-    label: 'Parrainages',
-    available: 9,
-    description: 'Soutien partage, activite et retention.',
-    permissions: ['donors.view'],
-  },
-  {
-    key: 'funding',
-    label: 'Financement',
-    available: 16,
-    description: 'Ecarts, allocations et soldes des fonds.',
-    permissions: ['funds.view', 'allocations.view'],
-  },
-  {
-    key: 'payments',
-    label: 'Paiements',
-    available: 14,
-    description: 'Paiements en attente, termines, echoues et ecoles.',
-    permissions: ['payments.view'],
-  },
-  {
-    key: 'impact',
-    label: 'Impact',
-    available: 12,
-    description: 'Enfants soutenus, resultats et regions atteintes.',
-    permissions: ['impact_updates.view', 'reports.view'],
-  },
-  {
-    key: 'operations',
-    label: 'Operations',
-    available: 14,
-    description: 'Suivis, charge de travail et actions en retard.',
-    permissions: ['reports.view'],
-  },
-];
 
 export const reportsContent: Record<Locale, ReportsCopy> = {
   en: {
@@ -296,6 +192,9 @@ export const reportsContent: Record<Locale, ReportsCopy> = {
     scheduleReport: 'Schedule Report',
     accessDeniedTitle: 'Reports access required',
     accessDeniedBody: 'Your account does not currently have permission to view reports.',
+    loading: 'Loading reports…',
+    loadFailed: 'Reports could not be loaded.',
+    retry: 'Try again',
     sections: {
       summary: 'Executive Summary',
       summaryDescription: 'Available reports by operational area.',
@@ -304,15 +203,16 @@ export const reportsContent: Record<Locale, ReportsCopy> = {
       insights: 'Operational Insights',
       insightsDescription: 'Live work signals that should guide the next action.',
       library: 'Report Library',
-      libraryDescription: 'Search, filter, view, and export reporting templates.',
+      libraryDescription:
+        'Open the latest version of a report, or regenerate it from current data.',
       builder: 'Custom Report Builder',
-      builderDescription: 'Choose a dataset, fields, filters, sorting, and output format.',
+      builderDescription: 'Choose a report, its filters, columns and sort order.',
       saved: 'Saved Reports',
-      savedDescription: 'Reusable reports for board, donor, finance, and program review.',
+      savedDescription: 'Every generated version is kept. Open or download any of them.',
       scheduled: 'Scheduled Reports',
       scheduledDescription: 'Recurring reports prepared for the right team at the right time.',
       queue: 'Report Queue',
-      queueDescription: 'Track requested reports and preparation progress.',
+      queueDescription: 'Your recent report requests and their progress.',
     },
     filters: {
       search: 'Search',
@@ -323,7 +223,8 @@ export const reportsContent: Record<Locale, ReportsCopy> = {
     table: {
       report: 'Report',
       category: 'Category',
-      lastGenerated: 'Last Generated',
+      lastGenerated: 'Last generated',
+      never: 'Not generated yet',
       format: 'Format',
       actions: 'Actions',
       empty: 'No reports match the current filters.',
@@ -331,575 +232,234 @@ export const reportsContent: Record<Locale, ReportsCopy> = {
     actions: {
       generate: 'Generate',
       view: 'View',
-      pdf: 'PDF',
-      excel: 'Excel',
-      csv: 'CSV',
+      open: 'Open',
+      regenerate: 'Regenerate',
       download: 'Download',
+      previewPdf: 'Preview PDF',
       buildReport: 'Build Report',
       clear: 'Clear',
       openQueue: 'Report Queue',
       closeQueue: 'Close queue',
     },
+    exports: { pdf: 'PDF', xlsx: 'Excel', csv: 'CSV' },
     builder: {
-      dataset: 'Dataset',
-      fields: 'Fields',
-      filters: 'Filters',
-      sort: 'Sort',
-      output: 'Output',
+      dataset: 'Report',
+      columns: 'Columns',
+      allColumns: 'All columns',
+      noColumns: 'Choose at least one column.',
+      sort: 'Sort by {column}',
+      output: 'Preferred format',
+      outputHint: 'Any version can be downloaded as PDF, Excel or CSV later.',
       region: 'Region',
       school: 'School',
       academicYear: 'Academic Year',
       supportStatus: 'Support Status',
       fundingStatus: 'Funding Status',
+      noFilters: 'This report covers all records and has no filters.',
       ascending: 'Ascending',
       descending: 'Descending',
-      selectedFields: 'Selected fields',
       noOptions: 'No available options',
     },
     queue: {
-      queued: 'Queued',
-      readyUntil: 'Ready until',
+      queued: 'Requested',
+      completed: 'Ready',
+      failed: 'The report could not be generated.',
+      existingVersion: 'Saved version',
+      newVersion: 'New version',
+      version: 'Version {version}',
     },
+    viewer: {
+      title: 'Report',
+      preparing: 'Preparing the report…',
+      preparingBody:
+        'You can close this window and keep working. The report will be in the report queue when it is ready.',
+      failed: 'The report could not be generated.',
+      retry: 'Try again',
+      loading: 'Loading the report…',
+      latest: 'Latest version',
+      older: 'Earlier version',
+      newerAvailable: 'Version {version} is newer.',
+      openLatest: 'Open the latest',
+      version: 'Version {version}',
+      generatedAt: 'Data as of',
+      generatedBy: 'Generated by',
+      rows: 'Rows',
+      filters: 'Filters',
+      allRecords: 'All records',
+      sortedBy: 'Sorted by',
+      summary: 'Summary',
+      preview: 'Preview',
+      showing: 'Showing {shown} of {total} rows. Download the report for every row.',
+      noRows: 'No records match this report.',
+      history: 'Version history',
+      viewing: 'Viewing',
+      reused:
+        'This report had already been generated, so its saved version is shown. Regenerate it for current data.',
+      regenerateHint:
+        'Regenerating builds a new version from current data. Earlier versions are kept.',
+      exportFailed: 'The file could not be prepared.',
+      close: 'Close',
+    },
+    scheduledEmpty: 'No reports are scheduled yet.',
     notice: {
-      title: 'Report request queued',
-      body: 'You can continue working while the report is prepared.',
+      title: 'Report request',
       close: 'Close response',
       countdown: 'Closing in',
       paused: 'Paused while viewing',
     },
-    categories: enCategories,
-    quickReports: [
-      {
-        key: 'applications-awaiting-review',
-        title: 'Applications Awaiting Review',
-        description: 'Requests waiting for review decisions.',
-        category: 'applications',
-        permission: 'applications.view',
-        severity: 'warning',
-      },
-      {
-        key: 'children-awaiting-funding',
-        title: 'Children Awaiting Funding',
-        description: 'Approved needs not yet fully funded.',
-        category: 'funding',
-        permission: 'funds.view',
-        severity: 'danger',
-      },
-      {
-        key: 'upcoming-school-payments',
-        title: 'Upcoming School Payments',
-        description: 'School payments due within the next week.',
-        category: 'payments',
-        permission: 'payments.view',
-        severity: 'warning',
-      },
-      {
-        key: 'donations-this-month',
-        title: 'Donations Received This Month',
-        description: 'Confirmed gifts grouped by channel and currency.',
-        category: 'donations',
-        permission: 'donations.view',
-        severity: 'success',
-      },
-      {
-        key: 'outstanding-needs',
-        title: 'Outstanding Educational Needs',
-        description: 'Open fees, exams, books, uniforms, and materials.',
-        category: 'beneficiaries',
-        permission: 'beneficiaries.view',
-        severity: 'info',
-      },
-      {
-        key: 'beneficiaries-by-school',
-        title: 'Beneficiaries by School',
-        description: 'Children receiving support grouped by school.',
-        category: 'schools',
-        permission: 'schools.view',
-        severity: 'neutral',
-      },
-    ],
-    templates: [
-      {
-        key: 'beneficiary-summary',
-        name: 'Beneficiary Summary',
-        category: 'beneficiaries',
-        categoryLabel: 'Beneficiaries',
-        lastGenerated: 'Today',
-        format: 'PDF',
-        permissions: ['beneficiaries.view'],
-      },
-      {
-        key: 'funding-gap',
-        name: 'Funding Gap Report',
-        category: 'funding',
-        categoryLabel: 'Funding',
-        lastGenerated: 'Yesterday',
-        format: 'Excel',
-        permissions: ['funds.view'],
-      },
-      {
-        key: 'school-payments',
-        name: 'School Payments',
-        category: 'payments',
-        categoryLabel: 'Payments',
-        lastGenerated: '2 days ago',
-        format: 'Excel',
-        permissions: ['payments.view'],
-      },
-      {
-        key: 'application-pipeline',
-        name: 'Application Pipeline',
-        category: 'applications',
-        categoryLabel: 'Applications',
-        lastGenerated: 'Never',
-        format: 'PDF',
-        permissions: ['applications.view'],
-      },
-      {
-        key: 'donor-contributions',
-        name: 'Donor Contributions',
-        category: 'donations',
-        categoryLabel: 'Donations',
-        lastGenerated: 'Today',
-        format: 'CSV',
-        permissions: ['donations.view'],
-      },
-      {
-        key: 'impact-summary',
-        name: 'Annual Impact Summary',
-        category: 'impact',
-        categoryLabel: 'Impact',
-        lastGenerated: 'Draft',
-        format: 'PDF',
-        permissions: ['impact_updates.view', 'reports.view'],
-      },
-      {
-        key: 'schools-by-region',
-        name: 'Schools by Region',
-        category: 'schools',
-        categoryLabel: 'Schools',
-        lastGenerated: 'This week',
-        format: 'Excel',
-        permissions: ['schools.view'],
-      },
-      {
-        key: 'payment-audit',
-        name: 'Payment Audit',
-        category: 'payments',
-        categoryLabel: 'Payments',
-        lastGenerated: 'Never',
-        format: 'CSV',
-        permissions: ['payments.view'],
-      },
-    ],
-    insights: [
-      {
-        key: 'review',
-        label: 'Applications awaiting review',
-        value: '18',
-        tone: 'warning',
-        path: '/staff/applications',
-        permission: 'applications.view',
-      },
-      {
-        key: 'gaps',
-        label: 'Beneficiaries with funding gaps',
-        value: '9',
-        tone: 'danger',
-        path: '/staff/beneficiaries',
-        permission: 'beneficiaries.view',
-      },
-      {
-        key: 'payments',
-        label: 'Payments due this week',
-        value: '14',
-        tone: 'warning',
-        path: '/staff/funding',
-        permission: 'payments.view',
-      },
-      {
-        key: 'schools',
-        label: 'Schools awaiting payment',
-        value: '5',
-        tone: 'info',
-        path: '/staff/funding',
-        permission: 'payments.view',
-      },
-      {
-        key: 'sponsors',
-        label: 'Expiring sponsorship commitments',
-        value: '7',
-        tone: 'neutral',
-        path: '/staff/funding',
-        permission: 'donors.view',
-      },
-    ],
-    saved: [
-      {
-        title: 'Monthly Board Report',
-        status: 'Ready',
-        generatedAt: 'June 30',
-        owner: 'Executive Director',
-        format: 'PDF',
-      },
-      {
-        title: 'Quarterly Donor Report',
-        status: 'Ready',
-        generatedAt: 'June 25',
-        owner: 'Partnerships Team',
-        format: 'PDF',
-      },
-      {
-        title: 'Annual Impact Summary',
-        status: 'Draft',
-        generatedAt: 'In progress',
-        owner: 'Programs Team',
-        format: 'PDF',
-      },
-    ],
-    scheduled: [
-      {
-        title: 'Monthly Finance Summary',
-        cadence: 'Every month',
-        recipient: 'Finance Manager',
-        nextRun: 'July 1',
-      },
-      {
-        title: 'Weekly Operations Report',
-        cadence: 'Every Monday',
-        recipient: 'Programs Team',
-        nextRun: 'July 6',
-      },
-      {
-        title: 'Quarterly Impact Report',
-        cadence: 'Quarterly',
-        recipient: 'Executive Director',
-        nextRun: 'September 30',
-      },
-    ],
-    datasets: [
-      'Beneficiaries',
-      'Applications',
-      'Schools',
-      'Donations',
-      'Payments',
-      'Impact Updates',
-    ],
-    fields: [
-      'Name',
-      'Reference',
-      'School',
-      'Region',
-      'Funding Status',
-      'Sponsor Status',
-      'Current Needs',
-      'Last Update',
-    ],
-    formats: ['PDF', 'Excel', 'CSV'],
   },
   fr: {
     title: 'Rapports',
     description:
-      'Generez des rapports operationnels, financiers et d impact pour toute la fondation.',
-    generateReport: 'Generer un rapport',
-    savedReports: 'Rapports enregistres',
+      'Générez des rapports opérationnels, financiers et d’impact pour toute la fondation.',
+    generateReport: 'Générer un rapport',
+    savedReports: 'Rapports enregistrés',
     scheduleReport: 'Planifier un rapport',
-    accessDeniedTitle: 'Acces rapports requis',
-    accessDeniedBody:
-      'Votre compte ne dispose pas encore de la permission pour consulter les rapports.',
+    accessDeniedTitle: 'Accès aux rapports requis',
+    accessDeniedBody: 'Votre compte n’a pas encore la permission de consulter les rapports.',
+    loading: 'Chargement des rapports…',
+    loadFailed: 'Les rapports n’ont pas pu être chargés.',
+    retry: 'Réessayer',
     sections: {
-      summary: 'Resume executif',
-      summaryDescription: 'Rapports disponibles par domaine operationnel.',
+      summary: 'Résumé exécutif',
+      summaryDescription: 'Rapports disponibles par domaine opérationnel.',
       quick: 'Rapports rapides',
-      quickDescription: 'Rapports courants generes pendant le travail quotidien.',
-      insights: 'Signaux operationnels',
+      quickDescription: 'Rapports courants générés pendant le travail quotidien.',
+      insights: 'Signaux opérationnels',
       insightsDescription: 'Indicateurs de travail qui orientent la prochaine action.',
-      library: 'Bibliotheque de rapports',
-      libraryDescription: 'Recherchez, filtrez, consultez et exportez les modeles.',
-      builder: 'Createur de rapport',
-      builderDescription: 'Choisissez les donnees, champs, filtres, tri et format.',
-      saved: 'Rapports enregistres',
+      library: 'Bibliothèque de rapports',
+      libraryDescription:
+        'Ouvrez la dernière version d’un rapport ou régénérez-le à partir des données actuelles.',
+      builder: 'Créateur de rapport',
+      builderDescription: 'Choisissez un rapport, ses filtres, ses colonnes et son tri.',
+      saved: 'Rapports enregistrés',
       savedDescription:
-        'Rapports reutilisables pour la direction, les donateurs, la finance et les programmes.',
-      scheduled: 'Rapports planifies',
-      scheduledDescription: 'Rapports recurrents prepares pour la bonne equipe au bon moment.',
+        'Chaque version générée est conservée. Ouvrez ou téléchargez n’importe laquelle.',
+      scheduled: 'Rapports planifiés',
+      scheduledDescription: 'Rapports récurrents préparés pour la bonne équipe au bon moment.',
       queue: 'File des rapports',
-      queueDescription: 'Suivez les rapports demandes et leur progression.',
+      queueDescription: 'Vos demandes de rapport récentes et leur progression.',
     },
     filters: {
       search: 'Recherche',
       searchPlaceholder: 'Rechercher des rapports...',
-      category: 'Categorie',
-      all: 'Toutes les categories',
+      category: 'Catégorie',
+      all: 'Toutes les catégories',
     },
     table: {
       report: 'Rapport',
-      category: 'Categorie',
-      lastGenerated: 'Derniere generation',
+      category: 'Catégorie',
+      lastGenerated: 'Dernière génération',
+      never: 'Pas encore généré',
       format: 'Format',
       actions: 'Actions',
       empty: 'Aucun rapport ne correspond aux filtres actuels.',
     },
     actions: {
-      generate: 'Generer',
+      generate: 'Générer',
       view: 'Voir',
-      pdf: 'PDF',
-      excel: 'Excel',
-      csv: 'CSV',
-      download: 'Telecharger',
-      buildReport: 'Creer le rapport',
+      open: 'Ouvrir',
+      regenerate: 'Régénérer',
+      download: 'Télécharger',
+      previewPdf: 'Aperçu PDF',
+      buildReport: 'Créer le rapport',
       clear: 'Effacer',
       openQueue: 'File des rapports',
       closeQueue: 'Fermer la file',
     },
+    exports: { pdf: 'PDF', xlsx: 'Excel', csv: 'CSV' },
     builder: {
-      dataset: 'Donnees',
-      fields: 'Champs',
-      filters: 'Filtres',
-      sort: 'Tri',
-      output: 'Sortie',
-      region: 'Region',
-      school: 'Ecole',
-      academicYear: 'Annee scolaire',
+      dataset: 'Rapport',
+      columns: 'Colonnes',
+      allColumns: 'Toutes les colonnes',
+      noColumns: 'Choisissez au moins une colonne.',
+      sort: 'Trier par {column}',
+      output: 'Format préféré',
+      outputHint: 'Chaque version peut ensuite être téléchargée en PDF, Excel ou CSV.',
+      region: 'Région',
+      school: 'École',
+      academicYear: 'Année scolaire',
       supportStatus: 'Statut de soutien',
       fundingStatus: 'Statut de financement',
-      ascending: 'Ascendant',
-      descending: 'Descendant',
-      selectedFields: 'Champs selectionnes',
+      noFilters: 'Ce rapport couvre tous les enregistrements et n’a pas de filtre.',
+      ascending: 'Croissant',
+      descending: 'Décroissant',
       noOptions: 'Aucune option disponible',
     },
     queue: {
-      queued: 'Mise en file',
-      readyUntil: 'Disponible jusqu au',
+      queued: 'Demandé',
+      completed: 'Prêt',
+      failed: 'Le rapport n’a pas pu être généré.',
+      existingVersion: 'Version enregistrée',
+      newVersion: 'Nouvelle version',
+      version: 'Version {version}',
     },
+    viewer: {
+      title: 'Rapport',
+      preparing: 'Préparation du rapport…',
+      preparingBody:
+        'Vous pouvez fermer cette fenêtre et continuer. Le rapport sera dans la file des rapports dès qu’il sera prêt.',
+      failed: 'Le rapport n’a pas pu être généré.',
+      retry: 'Réessayer',
+      loading: 'Chargement du rapport…',
+      latest: 'Dernière version',
+      older: 'Version antérieure',
+      newerAvailable: 'La version {version} est plus récente.',
+      openLatest: 'Ouvrir la dernière',
+      version: 'Version {version}',
+      generatedAt: 'Données au',
+      generatedBy: 'Généré par',
+      rows: 'Lignes',
+      filters: 'Filtres',
+      allRecords: 'Tous les enregistrements',
+      sortedBy: 'Trié par',
+      summary: 'Résumé',
+      preview: 'Aperçu',
+      showing:
+        'Affichage de {shown} lignes sur {total}. Téléchargez le rapport pour toutes les lignes.',
+      noRows: 'Aucun enregistrement ne correspond à ce rapport.',
+      history: 'Historique des versions',
+      viewing: 'Affichée',
+      reused:
+        'Ce rapport avait déjà été généré : sa version enregistrée est affichée. Régénérez-le pour les données actuelles.',
+      regenerateHint:
+        'Régénérer crée une nouvelle version à partir des données actuelles. Les versions précédentes sont conservées.',
+      exportFailed: 'Le fichier n’a pas pu être préparé.',
+      close: 'Fermer',
+    },
+    scheduledEmpty: 'Aucun rapport n’est encore planifié.',
     notice: {
-      title: 'Demande de rapport en file',
-      body: 'Vous pouvez continuer pendant la preparation du rapport.',
-      close: 'Fermer la reponse',
+      title: 'Demande de rapport',
+      close: 'Fermer la réponse',
       countdown: 'Fermeture dans',
       paused: 'En pause pendant la consultation',
     },
-    categories: frCategories,
-    quickReports: [
-      {
-        key: 'applications-awaiting-review',
-        title: 'Demandes en attente de revue',
-        description: 'Demandes attendant une decision.',
-        category: 'applications',
-        permission: 'applications.view',
-        severity: 'warning',
-      },
-      {
-        key: 'children-awaiting-funding',
-        title: 'Enfants en attente de financement',
-        description: 'Besoins approuves pas encore finances.',
-        category: 'funding',
-        permission: 'funds.view',
-        severity: 'danger',
-      },
-      {
-        key: 'upcoming-school-payments',
-        title: 'Paiements scolaires a venir',
-        description: 'Paiements dus dans la semaine.',
-        category: 'payments',
-        permission: 'payments.view',
-        severity: 'warning',
-      },
-      {
-        key: 'donations-this-month',
-        title: 'Dons recus ce mois',
-        description: 'Dons confirmes par canal et devise.',
-        category: 'donations',
-        permission: 'donations.view',
-        severity: 'success',
-      },
-      {
-        key: 'outstanding-needs',
-        title: 'Besoins educatifs ouverts',
-        description: 'Frais, examens, livres, uniformes et materiels.',
-        category: 'beneficiaries',
-        permission: 'beneficiaries.view',
-        severity: 'info',
-      },
-      {
-        key: 'beneficiaries-by-school',
-        title: 'Beneficiaires par ecole',
-        description: 'Enfants soutenus regroupes par ecole.',
-        category: 'schools',
-        permission: 'schools.view',
-        severity: 'neutral',
-      },
-    ],
-    templates: [
-      {
-        key: 'beneficiary-summary',
-        name: 'Resume des beneficiaires',
-        category: 'beneficiaries',
-        categoryLabel: 'Beneficiaires',
-        lastGenerated: 'Aujourdhui',
-        format: 'PDF',
-        permissions: ['beneficiaries.view'],
-      },
-      {
-        key: 'funding-gap',
-        name: 'Ecarts de financement',
-        category: 'funding',
-        categoryLabel: 'Financement',
-        lastGenerated: 'Hier',
-        format: 'Excel',
-        permissions: ['funds.view'],
-      },
-      {
-        key: 'school-payments',
-        name: 'Paiements scolaires',
-        category: 'payments',
-        categoryLabel: 'Paiements',
-        lastGenerated: 'Il y a 2 jours',
-        format: 'Excel',
-        permissions: ['payments.view'],
-      },
-      {
-        key: 'application-pipeline',
-        name: 'Pipeline des demandes',
-        category: 'applications',
-        categoryLabel: 'Demandes',
-        lastGenerated: 'Jamais',
-        format: 'PDF',
-        permissions: ['applications.view'],
-      },
-      {
-        key: 'donor-contributions',
-        name: 'Contributions des donateurs',
-        category: 'donations',
-        categoryLabel: 'Dons',
-        lastGenerated: 'Aujourdhui',
-        format: 'CSV',
-        permissions: ['donations.view'],
-      },
-      {
-        key: 'impact-summary',
-        name: 'Resume annuel de l impact',
-        category: 'impact',
-        categoryLabel: 'Impact',
-        lastGenerated: 'Brouillon',
-        format: 'PDF',
-        permissions: ['impact_updates.view', 'reports.view'],
-      },
-      {
-        key: 'schools-by-region',
-        name: 'Ecoles par region',
-        category: 'schools',
-        categoryLabel: 'Ecoles',
-        lastGenerated: 'Cette semaine',
-        format: 'Excel',
-        permissions: ['schools.view'],
-      },
-      {
-        key: 'payment-audit',
-        name: 'Audit des paiements',
-        category: 'payments',
-        categoryLabel: 'Paiements',
-        lastGenerated: 'Jamais',
-        format: 'CSV',
-        permissions: ['payments.view'],
-      },
-    ],
-    insights: [
-      {
-        key: 'review',
-        label: 'Demandes en attente de revue',
-        value: '18',
-        tone: 'warning',
-        path: '/staff/applications',
-        permission: 'applications.view',
-      },
-      {
-        key: 'gaps',
-        label: 'Beneficiaires avec ecarts',
-        value: '9',
-        tone: 'danger',
-        path: '/staff/beneficiaries',
-        permission: 'beneficiaries.view',
-      },
-      {
-        key: 'payments',
-        label: 'Paiements dus cette semaine',
-        value: '14',
-        tone: 'warning',
-        path: '/staff/funding',
-        permission: 'payments.view',
-      },
-      {
-        key: 'schools',
-        label: 'Ecoles en attente de paiement',
-        value: '5',
-        tone: 'info',
-        path: '/staff/funding',
-        permission: 'payments.view',
-      },
-      {
-        key: 'sponsors',
-        label: 'Engagements de parrainage expirants',
-        value: '7',
-        tone: 'neutral',
-        path: '/staff/funding',
-        permission: 'donors.view',
-      },
-    ],
-    saved: [
-      {
-        title: 'Rapport mensuel du conseil',
-        status: 'Pret',
-        generatedAt: '30 juin',
-        owner: 'Direction executive',
-        format: 'PDF',
-      },
-      {
-        title: 'Rapport trimestriel donateurs',
-        status: 'Pret',
-        generatedAt: '25 juin',
-        owner: 'Equipe partenariats',
-        format: 'PDF',
-      },
-      {
-        title: 'Resume annuel d impact',
-        status: 'Brouillon',
-        generatedAt: 'En cours',
-        owner: 'Equipe programmes',
-        format: 'PDF',
-      },
-    ],
-    scheduled: [
-      {
-        title: 'Resume financier mensuel',
-        cadence: 'Chaque mois',
-        recipient: 'Responsable finance',
-        nextRun: '1 juillet',
-      },
-      {
-        title: 'Rapport operationnel hebdomadaire',
-        cadence: 'Chaque lundi',
-        recipient: 'Equipe programmes',
-        nextRun: '6 juillet',
-      },
-      {
-        title: 'Rapport impact trimestriel',
-        cadence: 'Trimestriel',
-        recipient: 'Direction executive',
-        nextRun: '30 septembre',
-      },
-    ],
-    datasets: ['Beneficiaires', 'Demandes', 'Ecoles', 'Dons', 'Paiements', 'Mises a jour impact'],
-    fields: [
-      'Nom',
-      'Reference',
-      'Ecole',
-      'Region',
-      'Statut financement',
-      'Statut parrainage',
-      'Besoins actuels',
-      'Derniere mise a jour',
-    ],
-    formats: ['PDF', 'Excel', 'CSV'],
   },
 };
+
+/** Fills `{name}` placeholders in a copy string. */
+export function fillCopy(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in values ? String(values[key]) : match,
+  );
+}
+
+export function formatReportDate(value: string | null | undefined, locale: Locale): string {
+  if (!value) {
+    return '—';
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
