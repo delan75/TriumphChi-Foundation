@@ -1,0 +1,14 @@
+# Workflows pin actions to commit SHAs. Dependabot proposes updated SHAs as one
+# weekly pull request against dev, the branch every change goes through.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
