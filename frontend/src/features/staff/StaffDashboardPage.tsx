@@ -219,60 +219,60 @@ export function StaffDashboardPage() {
                   {queuePreview.map((queue) => (
                     <article
                       key={queue.key}
-                      className="rounded-md border border-ink-100 bg-ink-50/60 p-4"
+                      className="flex min-w-0 flex-col rounded-md border border-ink-100 bg-ink-50/60 p-4"
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-ink-900">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold leading-5 text-ink-900">
                             {copy.queueLabels[queue.key] ?? queue.key}
                           </p>
-                          <p className="mt-1 text-xs text-ink-500">
+                          <p className="mt-1 text-xs text-ink-500 tabular-nums">
                             {formatNumber(queue.count, activeLocale)}{' '}
                             {queue.count === 1 ? copy.recordLabel : copy.recordsLabel}
                           </p>
                         </div>
                         <Link
                           to={`/${activeLocale}${queue.path}`}
-                          className="focus-ring inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-xs font-semibold text-foundation-700 transition hover:bg-white"
+                          className="focus-ring inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold text-foundation-700 transition hover:bg-white"
                         >
                           {copy.queueAction}
-                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                          <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                         </Link>
                       </div>
 
-                      <div className="mt-4 space-y-2">
+                      <div className="mt-4 space-y-2.5">
                         {queue.items.length ? (
                           queue.items.map((item) => (
                             <Link
                               key={item.id}
                               to={`/${activeLocale}${item.path}`}
-                              className="focus-ring flex items-start justify-between gap-4 rounded-md bg-white px-3 py-3 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
+                              className="focus-ring block min-w-0 rounded-md border border-ink-100/80 bg-white px-3.5 py-3 shadow-xs transition hover:-translate-y-0.5 hover:border-foundation-200 hover:shadow-md"
                             >
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <p className="truncate text-sm font-semibold text-ink-900">
-                                    {item.title}
-                                  </p>
-                                  {item.reference ? (
-                                    <span className="rounded-md bg-ink-100 px-2 py-1 text-[11px] font-semibold text-ink-600">
-                                      {item.reference}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                {item.secondary ? (
-                                  <p className="mt-1 text-xs leading-5 text-ink-500">
-                                    {item.secondary}
-                                  </p>
-                                ) : null}
-                              </div>
-                              <div className="shrink-0 text-right">
-                                <StatusBadge
-                                  label={item.status_label}
-                                  tone={statusTone(item.status)}
-                                />
-                                <p className="mt-2 text-[11px] text-ink-500">
-                                  {formatRelativeTime(item.updated_at, activeLocale)}
+                              <div className="flex items-start justify-between gap-2.5">
+                                <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-900">
+                                  {item.title}
                                 </p>
+                                <div className="shrink-0 whitespace-nowrap">
+                                  <StatusBadge label={item.status_label} tone={statusTone(item.status)} />
+                                </div>
+                              </div>
+                              {item.secondary ? (
+                                <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-ink-500">
+                                  {item.secondary}
+                                </p>
+                              ) : null}
+
+                              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-ink-100/70 pt-2">
+                                {item.reference ? (
+                                  <span className="max-w-[65%] truncate rounded-md bg-ink-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-600">
+                                    {item.reference}
+                                  </span>
+                                ) : (
+                                  <span />
+                                )}
+                                <span className="shrink-0 whitespace-nowrap text-[11px] text-ink-500">
+                                  {formatRelativeTime(item.updated_at, activeLocale)}
+                                </span>
                               </div>
                             </Link>
                           ))
@@ -290,6 +290,7 @@ export function StaffDashboardPage() {
                   {copy.statusLabels.noData}
                 </div>
               )}
+
             </DashboardPanel>
 
             <div className="space-y-6">
