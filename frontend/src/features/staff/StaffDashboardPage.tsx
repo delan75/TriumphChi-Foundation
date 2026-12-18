@@ -253,7 +253,10 @@ export function StaffDashboardPage() {
                                   {item.title}
                                 </p>
                                 <div className="shrink-0 whitespace-nowrap">
-                                  <StatusBadge label={item.status_label} tone={statusTone(item.status)} />
+                                  <StatusBadge
+                                    label={item.status_label}
+                                    tone={statusTone(item.status)}
+                                  />
                                 </div>
                               </div>
                               {item.secondary ? (
@@ -290,7 +293,6 @@ export function StaffDashboardPage() {
                   {copy.statusLabels.noData}
                 </div>
               )}
-
             </DashboardPanel>
 
             <div className="space-y-6">

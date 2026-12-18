@@ -105,9 +105,7 @@ export function AuthLayout({
                   <h1 className="truncate text-lg font-bold text-white">
                     {leftPanelContent.title}
                   </h1>
-                  <p className="truncate text-sm text-foundation-100">
-                    {leftPanelContent.tagline}
-                  </p>
+                  <p className="truncate text-sm text-foundation-100">{leftPanelContent.tagline}</p>
                 </div>
               </Link>
             </div>
