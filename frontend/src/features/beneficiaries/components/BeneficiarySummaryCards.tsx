@@ -6,72 +6,68 @@ import {
   UsersRound,
   WalletCards,
 } from 'lucide-react';
+import { KpiCard, KpiGrid, formatKpiCount } from '../../../components/staff/KpiCard';
 import type { BeneficiarySummary } from '../../../lib/api';
+import type { Locale } from '../../../lib/i18n';
 import type { BeneficiariesCopy } from '../beneficiariesContent';
 
 interface BeneficiarySummaryCardsProps {
   summary?: BeneficiarySummary;
   copy: BeneficiariesCopy;
+  locale: Locale;
 }
 
-export function BeneficiarySummaryCards({ summary, copy }: BeneficiarySummaryCardsProps) {
+export function BeneficiarySummaryCards({ summary, copy, locale }: BeneficiarySummaryCardsProps) {
   const cards = [
     {
       label: copy.summary.total,
-      value: summary?.total_count ?? 0,
+      value: summary?.total_count,
       icon: UsersRound,
       tone: 'bg-foundation-50 text-foundation-800',
     },
     {
       label: copy.summary.active,
-      value: summary?.active_support_count ?? 0,
+      value: summary?.active_support_count,
       icon: CheckCircle2,
       tone: 'bg-emerald-50 text-emerald-700',
     },
     {
       label: copy.summary.awaiting,
-      value: summary?.awaiting_sponsorship_count ?? 0,
+      value: summary?.awaiting_sponsorship_count,
       icon: WalletCards,
       tone: 'bg-blue-50 text-blue-700',
     },
     {
       label: copy.summary.fundingGap,
-      value: summary?.funding_gap_count ?? 0,
+      value: summary?.funding_gap_count,
       icon: AlertTriangle,
       tone: 'bg-amber-50 text-amber-800',
     },
     {
       label: copy.summary.schoolChanges,
-      value: summary?.school_changes_count ?? 0,
+      value: summary?.school_changes_count,
       icon: MapPinned,
       tone: 'bg-sky-50 text-sky-700',
     },
     {
       label: copy.summary.graduated,
-      value: summary?.graduated_count ?? 0,
+      value: summary?.graduated_count,
       icon: GraduationCap,
       tone: 'bg-ink-100 text-ink-700',
     },
   ];
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+    <KpiGrid className="md:grid-cols-3 xl:grid-cols-6">
       {cards.map((card) => (
-        <article
+        <KpiCard
           key={card.label}
-          className="rounded-md border border-ink-100 bg-white p-4 shadow-xs"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold uppercase text-ink-400">{card.label}</p>
-              <p className="mt-2 text-2xl font-black text-ink-900">{card.value.toLocaleString()}</p>
-            </div>
-            <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-md ${card.tone}`}>
-              <card.icon className="h-5 w-5" aria-hidden="true" />
-            </div>
-          </div>
-        </article>
+          label={card.label}
+          value={formatKpiCount(card.value, locale)}
+          icon={card.icon}
+          tone={card.tone}
+        />
       ))}
-    </div>
+    </KpiGrid>
   );
 }

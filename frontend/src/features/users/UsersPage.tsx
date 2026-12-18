@@ -139,7 +139,7 @@ export function UsersPage() {
         }
       />
 
-      <UserSummaryCards summary={usersQuery.data?.summary} copy={copy} />
+      <UserSummaryCards summary={usersQuery.data?.summary} copy={copy} locale={activeLocale} />
 
       <UserFilters
         copy={copy}

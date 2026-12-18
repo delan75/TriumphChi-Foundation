@@ -28,7 +28,9 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => [],
+    // File downloads name themselves through Content-Disposition, which a browser hides
+    // from cross-origin scripts unless it is exposed.
+    'exposed_headers' => ['Content-Disposition'],
 
     'max_age' => 0,
 

@@ -1,0 +1,28 @@
+name: Release Guard
+
+# main only accepts release pull requests from this repository's dev branch.
+# Make the "release-source" check required on main (see .github/rulesets/).
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  release-source:
+    name: release-source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require dev as the source of main
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REPO" != "$BASE_REPO" ] || [ "$HEAD_REF" != "dev" ]; then
+            echo "::error::Pull requests into main must come from the dev branch of $BASE_REPO, not $HEAD_REPO:$HEAD_REF. Target dev instead."
+            exit 1
+          fi
+          echo "Release pull request from $BASE_REPO:dev."

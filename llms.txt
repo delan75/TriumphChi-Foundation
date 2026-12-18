@@ -59,4 +59,5 @@ For local verification, run `php artisan test` inside `backend`. Auth feature te
 - [Frontend SEO and internationalization](docs/frontend-seo-i18n.md): Public page discoverability and language handling.
 - [Blogging system](docs/blogging-system.md): Content publishing design.
 - [GitHub workflow](docs/github-workflow.md): Contribution and review practices.
+- [Deployment](docs/deployment.md): Staging and production pipeline, server layout, setup, and rollback.
 - [Branch protection](docs/branch-protection.md): Repository protection guidance.

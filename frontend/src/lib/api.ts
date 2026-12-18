@@ -181,14 +181,27 @@ export interface ReportCategoryRecord {
   description: string;
 }
 
+export interface ReportColumnOption {
+  key: string;
+  label: string;
+}
+
+export interface ReportSort {
+  column: string;
+  direction: 'asc' | 'desc';
+}
+
 export interface ReportTemplateRecord {
   key: string;
   name: string;
   category: string;
   format: string;
   formats: string[];
-  permissions: string[];
+  filters: string[];
+  columns: ReportColumnOption[];
+  default_sort: ReportSort;
   last_generated?: string | null;
+  latest_snapshot?: { uuid: string; version: number; generated_at: string | null } | null;
 }
 
 export interface QuickReportRecord {
@@ -210,23 +223,61 @@ export interface ReportInsightRecord {
   permission: string;
 }
 
+export type ReportRequestStatus = 'queued' | 'processing' | 'completed' | 'failed';
+
 export interface ReportRequestRecord {
   uuid: string;
   template_key: string;
   title: string;
   category: string;
   format: string;
-  status: string;
+  status: ReportRequestStatus;
   status_label?: string | null;
   progress: number;
   filters: Record<string, string>;
   fields: string[];
+  regenerate: boolean;
+  reused_snapshot: boolean;
+  snapshot_uuid: string | null;
+  snapshot_version: number | null;
+  error: string | null;
   queued_at?: string | null;
   started_at?: string | null;
   completed_at?: string | null;
   failed_at?: string | null;
-  expires_at?: string | null;
 }
+
+/** A stored report generation. Snapshots never change; regenerating adds a new version. */
+export interface ReportSnapshotRecord {
+  uuid: string;
+  template_key: string;
+  title: string;
+  category: string;
+  version: number;
+  latest_version: number;
+  is_latest: boolean;
+  parameters_hash: string;
+  row_count: number;
+  generated_at: string | null;
+  generated_by: string | null;
+  formats: string[];
+  filters: Array<{ key: string; label: string; value: string }>;
+  parameters: {
+    filters: Record<string, string>;
+    columns: string[];
+    sort: ReportSort | null;
+  };
+  columns: Array<{ key: string; label: string; type: string }>;
+  sort: (ReportSort & { label: string }) | null;
+  summary: Array<{ label: string; value: string }>;
+}
+
+export interface ReportSnapshotPreview extends ReportSnapshotRecord {
+  rows: string[][];
+  rows_shown: number;
+}
+
+export type ReportExportFormat = 'pdf' | 'xlsx' | 'csv';
 
 export interface ReportFilterOptions {
   regions: ReportOptionRecord[];
@@ -243,7 +294,7 @@ export interface ReportDashboardResponse {
   insights: ReportInsightRecord[];
   filter_options: ReportFilterOptions;
   queue: ReportRequestRecord[];
-  saved_reports: ReportRequestRecord[];
+  saved_reports: ReportSnapshotRecord[];
   scheduled_reports: Array<Record<string, unknown>>;
 }
 
@@ -251,7 +302,11 @@ export interface ReportGeneratePayload {
   template_key: string;
   format: string;
   filters?: Record<string, string>;
+  /** Column keys from the template; all columns when left out. */
   fields?: string[];
+  sort?: 'asc' | 'desc';
+  /** Build a new version even when a snapshot for these parameters exists. */
+  regenerate?: boolean;
   source?: string;
 }
 
@@ -1062,10 +1117,18 @@ export interface BlogPostRecord {
   current_slug: string;
   excerpt?: LocalizedText | null;
   current_excerpt?: string | null;
-  body: LocalizedText;
-  current_body: string;
+  /** Left out of the public list, which shows cards only. */
+  body?: LocalizedText;
+  /** Markdown, with {{media:key}} lines placing the post's media. */
+  current_body?: string;
   status: 'draft' | 'review' | 'published' | 'archived';
   status_label?: string | null;
+  /** Published and past its publish date. */
+  is_live?: boolean;
+  /** Published with a publish date still ahead. */
+  is_scheduled?: boolean;
+  /** Its link has been public, so changing it keeps the old link as a redirect. */
+  link_has_been_public?: boolean;
   is_featured: boolean;
   featured_image_path?: string | null;
   featured_image_alt?: LocalizedText | null;
@@ -1083,18 +1146,22 @@ export interface BlogPostRecord {
   tags?: BlogTagRecord[];
   author?: { id: number; name: string; email?: string | null } | null;
   publisher?: { id: number; name: string } | null;
+  earlier_links?: Array<{ locale: 'en' | 'fr'; slug: string; created_at: string | null }>;
   permissions?: {
     can_view: boolean;
     can_create: boolean;
     can_update: boolean;
     can_publish: boolean;
     can_delete: boolean;
+    can_change_link?: boolean;
   };
   created_at: string;
   updated_at: string;
 }
 
 export interface BlogPostMediaRecord {
+  /** Placed in the text with a {{media:key}} line. */
+  key?: string;
   type?: 'image' | 'video';
   url: string;
   title?: LocalizedText | null;
@@ -1106,6 +1173,7 @@ export interface BlogPostMediaRecord {
 }
 
 export interface BlogPostCurrentMediaRecord {
+  key?: string | null;
   type?: 'image' | 'video';
   url: string;
   title?: string | null;
@@ -1129,6 +1197,7 @@ export interface BlogPostSummary {
   draft_count: number;
   review_count: number;
   published_count: number;
+  scheduled_count?: number;
   archived_count: number;
 }
 
@@ -1166,6 +1235,10 @@ export interface BlogPostPayload {
   seo_title?: LocalizedText;
   seo_description?: LocalizedText;
   media?: BlogPostMediaRecord[];
+  /** ISO date; a future date schedules a published post. */
+  published_at?: string | null;
+  /** Required to change the link of a post whose link has been public. */
+  confirm_link_change?: boolean;
 }
 
 export interface BlogOptionsResponse {
@@ -1883,7 +1956,36 @@ export async function apiExchangeOAuthCode(
 }
 
 export async function apiGetCurrentUser(): Promise<AuthUser> {
-  return apiGet('/auth/me');
+  const response = await fetch(`${API_BASE_URL}/auth/me`, {
+    headers: buildHeaders(),
+    credentials: 'include',
+  });
+
+  // The API sends this resource as { data: {...} } without a success flag, which
+  // parseJsonResponse does not unwrap, so unwrap it like the other single resources.
+  const envelope = await parseJsonEnvelope(response, `API request failed with ${response.status}`);
+
+  return toAuthUser(envelope.data ?? envelope);
+}
+
+// The staff sidebar and page guards read roles and permissions from the stored user,
+// so anything that is not a complete user must never replace it: a user without
+// them would lose every permission-gated page until the next login.
+function toAuthUser(payload: unknown): AuthUser {
+  const user = payload as Partial<AuthUser> | null;
+
+  if (
+    !user ||
+    typeof user !== 'object' ||
+    typeof user.id !== 'number' ||
+    typeof user.email !== 'string' ||
+    !Array.isArray(user.roles) ||
+    !Array.isArray(user.permissions)
+  ) {
+    throw new ApiRequestError('The current user response did not include access details.', 502);
+  }
+
+  return user as AuthUser;
 }
 
 export async function apiGetDashboardSummary(): Promise<DashboardSummaryResponse> {
@@ -1909,6 +2011,66 @@ export async function apiGenerateReport(
   });
 
   return parseJsonResponse<ReportRequestRecord>(response, 'Failed to queue report request.');
+}
+
+export async function apiGetReportRequest(uuid: string): Promise<ReportRequestRecord> {
+  return apiGet(`/reports/requests/${encodeURIComponent(uuid)}`);
+}
+
+export async function apiGetReportSnapshot(
+  uuid: string,
+  limit = 50,
+): Promise<ReportSnapshotPreview> {
+  return apiGet(`/reports/snapshots/${encodeURIComponent(uuid)}?limit=${limit}`);
+}
+
+export async function apiGetReportSnapshots(params: {
+  template_key?: string;
+  parameters_hash?: string;
+  page?: number;
+  per_page?: number;
+}): Promise<PaginatedResponse<ReportSnapshotRecord>> {
+  const query = buildQueryString(params);
+  const response = await fetch(`${API_BASE_URL}/reports/snapshots${query ? `?${query}` : ''}`, {
+    headers: buildHeaders(),
+    credentials: 'include',
+  });
+
+  const envelope = await parseJsonEnvelope(response, 'Failed to fetch report history.');
+
+  return {
+    data: (envelope.data as ReportSnapshotRecord[]) ?? [],
+    meta: envelope.meta as PaginatedResponse<ReportSnapshotRecord>['meta'],
+    links: envelope.links as PaginatedResponse<ReportSnapshotRecord>['links'],
+  };
+}
+
+/** Renders a snapshot as a file. Nothing is stored: every export is made from the snapshot. */
+export async function apiExportReportSnapshot(
+  uuid: string,
+  format: ReportExportFormat,
+  disposition: 'inline' | 'attachment' = 'attachment',
+): Promise<{ blob: Blob; filename: string }> {
+  const query = buildQueryString({ format, disposition });
+  const response = await fetch(
+    `${API_BASE_URL}/reports/snapshots/${encodeURIComponent(uuid)}/export?${query}`,
+    {
+      headers: buildHeaders({ Accept: '*/*' }),
+      credentials: 'include',
+    },
+  );
+
+  if (!response.ok) {
+    await parseJsonEnvelope(response, 'Failed to export the report.');
+  }
+
+  const contentDisposition = response.headers.get('Content-Disposition') ?? '';
+  const filename =
+    /filename\*=UTF-8''([^;]+)/i.exec(contentDisposition)?.[1] ??
+    /filename="?([^";]+)"?/i.exec(contentDisposition)?.[1] ??
+    `report-${uuid}.${format}`;
+
+  return { blob: await response.blob(), filename: decodeURIComponent(filename) };
 }
 
 export async function apiGetDonationConfig(locale: string): Promise<PublicDonationConfig> {

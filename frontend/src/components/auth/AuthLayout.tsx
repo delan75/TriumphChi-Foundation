@@ -29,31 +29,36 @@ export function AuthLayout({
   backgroundImages,
   mobileHeader = true,
 }: AuthLayoutProps) {
-  const { primary, secondary } = backgroundImages;
+  const { primary, secondary, primaryAlt = '', secondaryAlt = '' } = backgroundImages;
 
   return (
-    <div className="min-h-dvh bg-white">
+    <div className="min-h-dvh overflow-x-clip bg-white">
       {/* Mobile header */}
       {mobileHeader && (
-        <header className="sticky top-0 z-30 border-b border-white/20 bg-white/92 shadow-xs backdrop-blur-xl lg:hidden">
-          <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+        <header className="sticky top-0 z-30 border-b border-ink-100/80 bg-white/95 shadow-xs backdrop-blur-xl lg:hidden">
+          <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6">
             <Link
               to={`/${locale}`}
-              className="focus-ring flex min-h-11 items-center gap-3 rounded-md pr-2"
+              className="focus-ring flex min-h-11 min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-md pr-1"
             >
-              <BrandLogo as="span" />
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-bold text-foundation-900">
+              <BrandLogo
+                as="span"
+                className="h-9 w-9 shrink-0 rounded-md object-contain sm:h-10 sm:w-10"
+                fallbackClassName="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-foundation-50 text-foundation-700 sm:h-10 sm:w-10"
+                iconClassName="h-5 w-5"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold leading-5 text-foundation-900">
                   {leftPanelContent.title}
                 </span>
-                <span className="block truncate text-xs text-ink-500">
+                <span className="block truncate text-xs leading-4 text-ink-500">
                   {leftPanelContent.tagline}
                 </span>
               </span>
             </Link>
 
             {/* Mobile Locale Selector */}
-            <div className="shrink-0">
+            <div className="max-w-full shrink-0">
               <LocaleSelector locale={locale} theme="light" />
             </div>
           </div>
@@ -67,13 +72,13 @@ export function AuthLayout({
           <div className="absolute inset-0">
             <img
               src={primary}
-              alt=""
+              alt={primaryAlt}
               className="auth-slide absolute inset-0 h-full w-full object-cover object-center opacity-100 saturate-[0.78]"
               loading="eager"
             />
             <img
               src={secondary}
-              alt=""
+              alt={secondaryAlt}
               className="auth-slide auth-slide-two absolute inset-0 h-full w-full object-cover object-[center_60%] opacity-0 saturate-[0.78]"
               loading="lazy"
             />
@@ -84,21 +89,23 @@ export function AuthLayout({
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_78%_18%,rgba(215,243,234,0.16),transparent_24%),linear-gradient(0deg,rgba(18,55,47,0.84),transparent_46%)]" />
 
           {/* Content */}
-          <div className="relative flex h-full flex-col justify-between p-8">
-            <div>
+          <div className="relative flex h-full flex-col justify-between p-8 xl:p-10">
+            <div className="min-w-0">
               <Link
                 to={`/${locale}`}
-                className="focus-ring inline-flex items-center gap-3 rounded-md p-2"
+                className="focus-ring inline-flex max-w-full items-center gap-3 rounded-md p-2"
               >
                 <BrandLogo
                   as="div"
-                  className="h-12 w-12 rounded-md object-contain"
-                  fallbackClassName="grid h-12 w-12 place-items-center rounded-md bg-white/10 text-white backdrop-blur-sm"
+                  className="h-12 w-12 shrink-0 rounded-md object-contain"
+                  fallbackClassName="grid h-12 w-12 shrink-0 place-items-center rounded-md bg-white/10 text-white backdrop-blur-sm"
                   iconClassName="h-6 w-6"
                 />
-                <div>
-                  <h1 className="text-lg font-bold text-white">{leftPanelContent.title}</h1>
-                  <p className="text-sm text-foundation-100">{leftPanelContent.tagline}</p>
+                <div className="min-w-0">
+                  <h1 className="truncate text-lg font-bold text-white">
+                    {leftPanelContent.title}
+                  </h1>
+                  <p className="truncate text-sm text-foundation-100">{leftPanelContent.tagline}</p>
                 </div>
               </Link>
             </div>
@@ -123,7 +130,7 @@ export function AuthLayout({
               </div>
 
               {/* Language selector for desktop */}
-              <div className="mt-8">
+              <div className="mt-8 w-fit max-w-full">
                 <LocaleSelector locale={locale} theme="dark" />
               </div>
             </div>
@@ -131,8 +138,8 @@ export function AuthLayout({
         </div>
 
         {/* Right Panel - Content */}
-        <div className="flex flex-col">
-          <div className="flex-1 lg:min-h-dvh lg:flex lg:flex-col lg:justify-center">
+        <div className="flex min-w-0 flex-col">
+          <div className="flex-1 lg:flex lg:min-h-dvh lg:flex-col lg:justify-center">
             {children}
           </div>
 

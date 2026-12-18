@@ -15,6 +15,7 @@ export interface ContactMessagesCopy {
   };
   filters: {
     search: string;
+    toggle: string;
     searchPlaceholder: string;
     status: string;
     reason: string;
@@ -89,6 +90,7 @@ export const contactMessagesContent: Record<Locale, ContactMessagesCopy> = {
     },
     filters: {
       search: 'Search',
+      toggle: 'Filters',
       searchPlaceholder: 'Name, email, phone, subject, message...',
       status: 'Status',
       reason: 'Reason',
@@ -177,6 +179,7 @@ export const contactMessagesContent: Record<Locale, ContactMessagesCopy> = {
     },
     filters: {
       search: 'Recherche',
+      toggle: 'Filtres',
       searchPlaceholder: 'Nom, email, telephone, sujet, message...',
       status: 'Statut',
       reason: 'Motif',

@@ -57,9 +57,11 @@ class StoreBlogPostRequest extends FormRequest
             'media.*.caption.en' => ['nullable', 'string', 'max:300'],
             'media.*.caption.fr' => ['nullable', 'string', 'max:300'],
             'media.*.credit' => ['nullable', 'string', 'max:180'],
+            'media.*.key' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9-]+$/'],
             'media.*.position' => ['nullable', 'integer', 'min:0', 'max:200'],
             'media.*.layout' => ['nullable', 'string', Rule::in(['full', 'inset', 'side'])],
             'published_at' => ['nullable', 'date'],
+            'confirm_link_change' => ['sometimes', 'boolean'],
         ];
     }
 }

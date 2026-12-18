@@ -11,38 +11,53 @@ use App\Http\Resources\BlogPostResource;
 use App\Http\Resources\BlogTagResource;
 use App\Models\BlogCategory;
 use App\Models\BlogPost;
+use App\Models\BlogPostRedirect;
 use App\Models\BlogTag;
+use App\Support\Blog\BlogMarkdown;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class BlogPostController extends Controller
 {
+    public const PUBLIC_MAX_PAGE_SIZE = 24;
+
+    public const SITEMAP_LIMIT = 5000;
+
+    private const LOCALES = ['en', 'fr'];
+
     public function publicIndex(Request $request)
     {
-        $locale = $this->locale($request);
+        $validated = $request->validate([
+            'category' => ['nullable', 'string', 'max:80'],
+            'tag' => ['nullable', 'string', 'max:80'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:'.self::PUBLIC_MAX_PAGE_SIZE],
+        ]);
+        $locale = $this->locale();
         $query = $this->basePublicQuery($locale)
-            ->when($request->filled('category'), fn ($query) => $query->whereHas(
+            ->when(filled($validated['category'] ?? null), fn ($query) => $query->whereHas(
                 'category',
-                fn ($category) => $category->where("slug->{$locale}", $request->string('category')->toString()),
+                fn ($category) => $category->where("slug->{$locale}", $validated['category']),
             ))
-            ->when($request->filled('tag'), fn ($query) => $query->whereHas(
+            ->when(filled($validated['tag'] ?? null), fn ($query) => $query->whereHas(
                 'tags',
-                fn ($tag) => $tag->where("slug->{$locale}", $request->string('tag')->toString()),
+                fn ($tag) => $tag->where("slug->{$locale}", $validated['tag']),
             ))
-            ->when($request->filled('search'), function ($query) use ($locale, $request) {
-                $search = '%'.$request->string('search')->toString().'%';
+            ->when(filled($validated['search'] ?? null), function ($query) use ($locale, $validated) {
+                $search = '%'.trim($validated['search']).'%';
                 $query->where(function ($inner) use ($locale, $search) {
                     $inner
                         ->where("title->{$locale}", 'like', $search)
                         ->orWhere("excerpt->{$locale}", 'like', $search)
-                        ->orWhere("title->en", 'like', $search)
-                        ->orWhere("excerpt->en", 'like', $search);
+                        ->orWhere('title->en', 'like', $search)
+                        ->orWhere('excerpt->en', 'like', $search);
                 });
             });
 
         return $this->paginated(
-            $query->paginate($request->integer('per_page', 9)),
+            $query->paginate((int) ($validated['per_page'] ?? 9))->withQueryString(),
             __('api.blog.public_posts_retrieved'),
             BlogPostResource::class,
         );
@@ -50,14 +65,14 @@ class BlogPostController extends Controller
 
     public function publicShow(Request $request, string $slug)
     {
-        $locale = $this->locale($request);
+        $locale = $this->locale();
         $post = $this->basePublicQuery($locale)
             ->where(function ($query) use ($locale, $slug) {
                 $query
                     ->where("slug->{$locale}", $slug)
                     ->orWhere('slug->en', $slug);
             })
-            ->first();
+            ->first() ?? $this->postFromEarlierLink($slug, $locale);
 
         if (! $post) {
             return $this->notFound(__('api.blog.post_not_found'));
@@ -81,9 +96,33 @@ class BlogPostController extends Controller
         ], __('api.blog.options_retrieved'));
     }
 
+    /**
+     * Published articles for the site's sitemap and link previews.
+     */
+    public function publicSitemap()
+    {
+        $posts = BlogPost::query()
+            ->published()
+            ->orderByDesc('published_at')
+            ->limit(self::SITEMAP_LIMIT)
+            ->get(['id', 'title', 'slug', 'published_at', 'updated_at'])
+            ->map(fn (BlogPost $post) => [
+                'locales' => collect(self::LOCALES)
+                    ->filter(fn (string $locale) => filled($post->title[$locale] ?? null) && filled($post->slug[$locale] ?? null))
+                    ->values()
+                    ->all(),
+                'slug' => collect(self::LOCALES)->mapWithKeys(fn (string $locale) => [$locale => $post->slug[$locale] ?? null])->all(),
+                'published_at' => $post->published_at?->toIso8601String(),
+                'updated_at' => $post->updated_at?->toIso8601String(),
+            ])
+            ->values();
+
+        return $this->success(['posts' => $posts], __('api.blog.sitemap_retrieved'));
+    }
+
     public function index(ListBlogPostRequest $request)
     {
-        $locale = $this->locale($request);
+        $locale = $this->locale();
         $query = BlogPost::query()
             ->with(['category', 'tags', 'author', 'publisher'])
             ->withCount(['tags'])
@@ -144,7 +183,7 @@ class BlogPostController extends Controller
             $post = BlogPost::create($payload);
             $post->tags()->sync($tagIds);
 
-            return $post->load(['category', 'tags', 'author', 'publisher']);
+            return $post->load(['category', 'tags', 'author', 'publisher', 'redirects']);
         });
 
         return $this->created(
@@ -156,7 +195,7 @@ class BlogPostController extends Controller
     public function show(BlogPost $blogPost)
     {
         return $this->success(
-            BlogPostResource::make($blogPost->load(['category', 'tags', 'author', 'publisher']))->resolve(),
+            BlogPostResource::make($blogPost->load(['category', 'tags', 'author', 'publisher', 'redirects']))->resolve(),
             __('api.blog.post_retrieved'),
         );
     }
@@ -167,8 +206,23 @@ class BlogPostController extends Controller
             return $this->forbidden(__('api.blog.publish_forbidden'));
         }
 
-        $blogPost = DB::transaction(function () use ($request, $blogPost) {
-            $payload = $this->preparePostPayload($request->validated(), $blogPost, $request->user()->id);
+        $payload = $this->preparePostPayload($request->validated(), $blogPost, $request->user()->id);
+        $linkChanges = $blogPost->linkHasBeenPublic() ? $this->linkChanges($blogPost, $payload['slug']) : [];
+
+        if ($linkChanges !== []) {
+            if (! $request->user()->can('blog_posts.change_link')) {
+                return $this->forbidden(__('api.blog.link_change_forbidden'));
+            }
+
+            if (! $request->boolean('confirm_link_change')) {
+                return $this->validationError(
+                    ['slug' => [__('api.blog.link_change_unconfirmed')]],
+                    __('api.blog.link_change_unconfirmed'),
+                );
+            }
+        }
+
+        $blogPost = DB::transaction(function () use ($request, $blogPost, $payload, $linkChanges) {
             $tagIds = $payload['tag_ids'] ?? null;
             unset($payload['tag_ids']);
 
@@ -178,7 +232,9 @@ class BlogPostController extends Controller
                 $blogPost->tags()->sync($tagIds);
             }
 
-            return $blogPost->refresh()->load(['category', 'tags', 'author', 'publisher']);
+            $this->keepEarlierLinks($blogPost, $linkChanges, $request->user()->id);
+
+            return $blogPost->refresh()->load(['category', 'tags', 'author', 'publisher', 'redirects']);
         });
 
         return $this->updated(
@@ -190,16 +246,17 @@ class BlogPostController extends Controller
     public function transition(TransitionBlogPostStatusRequest $request, BlogPost $blogPost)
     {
         $status = $request->string('status')->toString();
+        $publishing = $status === BlogPost::STATUS_PUBLISHED;
 
         $blogPost->forceFill([
             'status' => $status,
-            'published_by' => $status === BlogPost::STATUS_PUBLISHED ? $request->user()->id : $blogPost->published_by,
-            'published_at' => $status === BlogPost::STATUS_PUBLISHED ? ($blogPost->published_at ?? now()) : $blogPost->published_at,
+            'published_by' => $publishing ? ($blogPost->published_by ?? $request->user()->id) : $blogPost->published_by,
+            'published_at' => $publishing ? ($blogPost->published_at ?? now()) : $blogPost->published_at,
             'archived_at' => $status === BlogPost::STATUS_ARCHIVED ? now() : null,
         ])->save();
 
         return $this->updated(
-            BlogPostResource::make($blogPost->refresh()->load(['category', 'tags', 'author', 'publisher']))->resolve(),
+            BlogPostResource::make($blogPost->refresh()->load(['category', 'tags', 'author', 'publisher', 'redirects']))->resolve(),
             __('api.blog.post_status_updated'),
         );
     }
@@ -221,13 +278,30 @@ class BlogPostController extends Controller
             ->whereNotNull("title->{$locale}");
     }
 
+    private function postFromEarlierLink(string $slug, string $locale): ?BlogPost
+    {
+        $redirect = BlogPostRedirect::query()
+            ->where('slug', $slug)
+            ->whereIn('locale', array_unique([$locale, 'en']))
+            ->get()
+            ->sortByDesc(fn (BlogPostRedirect $redirect) => $redirect->locale === $locale)
+            ->first();
+
+        return $redirect
+            ? $this->basePublicQuery($locale)->whereKey($redirect->blog_post_id)->first()
+            : null;
+    }
+
     private function preparePostPayload(array $payload, ?BlogPost $post = null, ?int $userId = null): array
     {
         $media = $payload['media'] ?? ($post?->metadata['media'] ?? []);
-        unset($payload['media']);
+        $requestedPublishAt = $payload['published_at'] ?? null;
+        unset($payload['media'], $payload['published_at'], $payload['confirm_link_change']);
 
-        $payload['slug'] = $this->localizedSlugs($payload['slug'] ?? [], $payload['title'], $post?->id);
-        $payload['reading_minutes'] = $this->readingMinutes($payload['body']);
+        $readingTime = $this->readingTime($payload['body']);
+        $payload['slug'] = $this->localizedSlugs($payload['slug'] ?? [], $payload['title'], $post);
+        $payload['reading_time'] = $readingTime;
+        $payload['reading_minutes'] = $readingTime['en'];
         $payload['author_id'] = $post?->author_id ?? $userId;
         $payload['status'] = $payload['status'] ?? $post?->status ?? BlogPost::STATUS_DRAFT;
         $payload['is_featured'] = $payload['is_featured'] ?? false;
@@ -241,8 +315,9 @@ class BlogPostController extends Controller
         ]);
 
         if ($payload['status'] === BlogPost::STATUS_PUBLISHED) {
-            $payload['published_by'] = $userId;
-            $payload['published_at'] = $payload['published_at'] ?? $post?->published_at ?? now();
+            // Who published first stays on record; later edits do not replace it.
+            $payload['published_by'] = $post?->published_by ?? $userId;
+            $payload['published_at'] = $requestedPublishAt ?? $post?->published_at ?? now();
             $payload['archived_at'] = null;
         }
 
@@ -253,10 +328,25 @@ class BlogPostController extends Controller
         return $payload;
     }
 
+    /**
+     * @return array{en: int, fr: int|null}
+     */
+    private function readingTime(array $body): array
+    {
+        return [
+            'en' => BlogMarkdown::readingMinutes($body['en'] ?? ''),
+            'fr' => filled($body['fr'] ?? null) ? BlogMarkdown::readingMinutes($body['fr']) : null,
+        ];
+    }
+
     private function normalizeMedia(array $items, array $postTitle): array
     {
+        // Validated arrays are rebuilt rule by rule, which can reorder items
+        // whose fields differ; the request's indexes keep the writer's order.
         return collect($items)
+            ->sortKeys()
             ->filter(fn ($item) => is_array($item) && filled($item['url'] ?? null))
+            ->values()
             ->map(function (array $item, int $index) use ($postTitle) {
                 $url = trim((string) ($item['url'] ?? ''));
                 $title = $this->localizedText($item['title'] ?? []);
@@ -271,19 +361,21 @@ class BlogPostController extends Controller
                 }
 
                 $type = $item['type'] ?? 'image';
+                $layout = $item['layout'] ?? 'full';
 
                 return [
+                    'key' => BlogMarkdown::isMediaKey($item['key'] ?? null) ? $item['key'] : (string) Str::uuid(),
                     'type' => in_array($type, ['image', 'video'], true) ? $type : 'image',
                     'url' => $url,
                     'title' => $title,
                     'alt' => $this->withAltFallback($item['alt'] ?? [], $title, $url),
                     'caption' => $this->localizedText($item['caption'] ?? []),
                     'credit' => filled($item['credit'] ?? null) ? trim((string) $item['credit']) : null,
-                    'position' => (int) ($item['position'] ?? $index),
-                    'layout' => in_array($item['layout'] ?? 'full', ['full', 'inset', 'side'], true) ? $item['layout'] : 'full',
+                    'position' => $index,
+                    'layout' => in_array($layout, ['full', 'inset', 'side'], true) ? $layout : 'full',
                 ];
             })
-            ->sortBy('position')
+            ->unique('key')
             ->values()
             ->all();
     }
@@ -294,7 +386,7 @@ class BlogPostController extends Controller
         $title = $this->localizedText($title);
         $pathTitle = $path ? $this->titleFromPath($path) : [];
 
-        foreach (['en', 'fr'] as $locale) {
+        foreach (self::LOCALES as $locale) {
             if (! filled($alt[$locale] ?? null)) {
                 $alt[$locale] = $title[$locale] ?? $pathTitle[$locale] ?? $title['en'] ?? $pathTitle['en'] ?? null;
             }
@@ -305,7 +397,7 @@ class BlogPostController extends Controller
 
     private function localizedText(array $value): array
     {
-        return collect(['en', 'fr'])->mapWithKeys(fn (string $locale) => [
+        return collect(self::LOCALES)->mapWithKeys(fn (string $locale) => [
             $locale => filled($value[$locale] ?? null) ? trim((string) $value[$locale]) : null,
         ])->all();
     }
@@ -321,32 +413,84 @@ class BlogPostController extends Controller
         ];
     }
 
-    private function localizedSlugs(array $slugs, array $titles, ?int $ignoreId = null): array
+    /**
+     * A new post takes its links from the requested slugs or its titles. An
+     * existing post keeps its links unless a different one is asked for.
+     */
+    private function localizedSlugs(array $requested, array $titles, ?BlogPost $post = null): array
     {
-        return collect(['en', 'fr'])->mapWithKeys(function (string $locale) use ($slugs, $titles, $ignoreId) {
-            $source = $slugs[$locale] ?? $titles[$locale] ?? $titles['en'] ?? 'post';
-            $base = Str::slug($source) ?: 'post';
-            $candidate = $base;
-            $suffix = 2;
+        return collect(self::LOCALES)->mapWithKeys(function (string $locale) use ($requested, $titles, $post) {
+            $current = $post?->slug[$locale] ?? null;
+            $asked = filled($requested[$locale] ?? null) ? Str::slug((string) $requested[$locale]) : null;
 
-            while (BlogPost::query()
-                ->when($ignoreId, fn ($query) => $query->whereKeyNot($ignoreId))
-                ->where("slug->{$locale}", $candidate)
-                ->exists()) {
-                $candidate = "{$base}-{$suffix}";
-                $suffix++;
+            if (filled($current) && ($asked === null || $asked === '' || $asked === $current)) {
+                return [$locale => $current];
             }
 
-            return [$locale => $candidate];
+            $source = $asked ?: ($titles[$locale] ?? $titles['en'] ?? 'post');
+
+            return [$locale => $this->availableSlug($locale, Str::slug((string) $source) ?: 'post', $post?->id)];
         })->all();
     }
 
-    private function readingMinutes(array $body): int
+    private function availableSlug(string $locale, string $base, ?int $postId): string
     {
-        $text = trim(implode(' ', array_filter($body)));
-        $words = str_word_count(strip_tags($text));
+        $candidate = Str::limit($base, 170, '');
+        $suffix = 2;
 
-        return max(1, (int) ceil($words / 220));
+        while ($this->slugTaken($locale, $candidate, $postId)) {
+            $candidate = Str::limit($base, 170, '')."-{$suffix}";
+            $suffix++;
+        }
+
+        return $candidate;
+    }
+
+    private function slugTaken(string $locale, string $slug, ?int $postId): bool
+    {
+        $usedByPost = BlogPost::query()
+            ->when($postId, fn ($query) => $query->whereKeyNot($postId))
+            ->where("slug->{$locale}", $slug)
+            ->exists();
+
+        if ($usedByPost) {
+            return true;
+        }
+
+        // An earlier link of another post keeps redirecting there.
+        return BlogPostRedirect::query()
+            ->where('locale', $locale)
+            ->where('slug', $slug)
+            ->when($postId, fn ($query) => $query->where('blog_post_id', '!=', $postId))
+            ->exists();
+    }
+
+    /**
+     * @return array<string, array{from: string, to: string}>
+     */
+    private function linkChanges(BlogPost $post, array $slugs): array
+    {
+        return collect(self::LOCALES)
+            ->filter(fn (string $locale) => filled($post->slug[$locale] ?? null) && ($slugs[$locale] ?? null) !== $post->slug[$locale])
+            ->mapWithKeys(fn (string $locale) => [$locale => ['from' => $post->slug[$locale], 'to' => $slugs[$locale]]])
+            ->all();
+    }
+
+    private function keepEarlierLinks(BlogPost $post, array $changes, int $userId): void
+    {
+        foreach ($changes as $locale => $change) {
+            // Going back to an earlier link: it is the post's link again.
+            BlogPostRedirect::query()
+                ->where('blog_post_id', $post->id)
+                ->where('locale', $locale)
+                ->where('slug', $change['to'])
+                ->delete();
+
+            BlogPostRedirect::query()->updateOrCreate(
+                ['locale' => $locale, 'slug' => $change['from']],
+                ['blog_post_id' => $post->id, 'created_by' => $userId],
+            );
+        }
     }
 
     private function summary(): array
@@ -364,14 +508,18 @@ class BlogPostController extends Controller
             'draft_count' => $counts['draft'] ?? 0,
             'review_count' => $counts['review'] ?? 0,
             'published_count' => $counts['published'] ?? 0,
+            'scheduled_count' => BlogPost::query()
+                ->where('status', BlogPost::STATUS_PUBLISHED)
+                ->where('published_at', '>', now())
+                ->count(),
             'archived_count' => $counts['archived'] ?? 0,
         ];
     }
 
-    private function locale(Request $request): string
+    private function locale(): string
     {
-        return in_array($request->getPreferredLanguage(['en', 'fr']), ['en', 'fr'], true)
-            ? $request->getPreferredLanguage(['en', 'fr'])
-            : app()->getLocale();
+        $locale = app()->getLocale();
+
+        return in_array($locale, self::LOCALES, true) ? $locale : 'en';
     }
 }

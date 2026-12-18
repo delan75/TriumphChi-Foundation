@@ -45,19 +45,21 @@ export function StaffShell() {
       />
       <div className="min-h-dvh bg-ink-50 text-ink-900">
         <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/95 backdrop-blur-sm">
-          <div className="mx-auto flex min-h-16 max-w-[1600px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+          {/* Phones keep menu, logo, search, notifications and account in one row; the locale
+              selector floats at the bottom right below lg (see the end of this component). */}
+          <div className="mx-auto flex min-h-16 max-w-[1600px] items-center gap-1.5 px-4 sm:gap-3 sm:px-6 lg:px-8">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="focus-ring inline-flex h-11 w-11 items-center justify-center rounded-md border border-ink-100 bg-white text-ink-700 transition hover:bg-ink-50 lg:hidden"
+              className="focus-ring inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-ink-100 bg-white text-ink-700 transition hover:bg-ink-50 lg:hidden"
               aria-label="Open navigation"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
 
-            <div className="flex min-w-0 items-center gap-3 lg:w-72">
+            <div className="flex shrink-0 items-center gap-3 sm:min-w-0 sm:shrink lg:w-72 lg:shrink-0">
               <BrandLogo as="div" />
-              <div className="min-w-0">
+              <div className="hidden min-w-0 sm:block">
                 <p className="truncate text-sm font-semibold text-foundation-900">
                   TriumphChi Foundation
                 </p>
@@ -69,6 +71,7 @@ export function StaffShell() {
               <StaffCommandSearch
                 locale={activeLocale}
                 placeholder={copy.shell.searchPlaceholder}
+                shortLabel={copy.shell.searchShort}
                 emptyText={copy.shell.searchEmpty}
                 shortQueryText={copy.shell.searchTooShort}
                 recentLabel={copy.shell.searchRecent}
@@ -79,11 +82,13 @@ export function StaffShell() {
               />
             </div>
 
-            <div className="ml-auto flex items-center gap-2">
-              <LocaleSelector
-                locale={activeLocale}
-                currentPath={`${location.pathname}${location.search}`}
-              />
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <div className="hidden lg:block">
+                <LocaleSelector
+                  locale={activeLocale}
+                  currentPath={`${location.pathname}${location.search}`}
+                />
+              </div>
               <StaffNotificationsMenu
                 locale={activeLocale}
                 summary={summaryQuery.data}
@@ -98,7 +103,8 @@ export function StaffShell() {
           </div>
         </header>
 
-        <div className="mx-auto flex max-w-[1600px] gap-6 px-4 py-6 sm:px-6 lg:px-8">
+        {/* The extra bottom padding below lg keeps the floating locale button off the last content. */}
+        <div className="mx-auto flex max-w-[1600px] gap-6 px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-6">
           <aside className="hidden w-72 shrink-0 lg:block">
             <div className="sticky top-24 rounded-md border border-ink-100 bg-white p-4 shadow-xs">
               <StaffSidebar locale={activeLocale} user={user} labels={copy.shell.nav} />
@@ -151,6 +157,21 @@ export function StaffShell() {
               />
             </div>
           </div>
+        </div>
+
+        <div
+          hidden={mobileOpen}
+          className="fixed z-30 rounded-md shadow-lg lg:hidden"
+          style={{
+            right: 'max(1rem, env(safe-area-inset-right))',
+            bottom: 'max(1rem, env(safe-area-inset-bottom))',
+          }}
+        >
+          <LocaleSelector
+            locale={activeLocale}
+            currentPath={`${location.pathname}${location.search}`}
+            openAbove
+          />
         </div>
       </div>
     </>

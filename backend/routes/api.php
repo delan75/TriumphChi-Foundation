@@ -2,33 +2,33 @@
 
 use App\Http\Controllers\Api\V1\AllocationController;
 use App\Http\Controllers\Api\V1\ApplicationController;
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BeneficiaryController;
 use App\Http\Controllers\Api\V1\BlogCategoryController;
 use App\Http\Controllers\Api\V1\BlogMediaController;
 use App\Http\Controllers\Api\V1\BlogPostController;
 use App\Http\Controllers\Api\V1\BlogTagController;
-use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ContactMessageController;
-use App\Http\Controllers\Api\V1\PasswordResetController;
-use App\Http\Controllers\Api\V1\BeneficiaryController;
+use App\Http\Controllers\Api\V1\ContactMessageDraftAttachmentController;
+use App\Http\Controllers\Api\V1\DashboardSummaryController;
 use App\Http\Controllers\Api\V1\DonationController;
 use App\Http\Controllers\Api\V1\DonorController;
-use App\Http\Controllers\Api\V1\DashboardSummaryController;
 use App\Http\Controllers\Api\V1\EducationalNeedController;
 use App\Http\Controllers\Api\V1\FundController;
 use App\Http\Controllers\Api\V1\GlobalSearchController;
 use App\Http\Controllers\Api\V1\ImpactUpdateController;
 use App\Http\Controllers\Api\V1\MomoDiagnosticsController;
+use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\PaymentController;
-use App\Http\Controllers\Api\V1\PublicDonationController;
-use App\Http\Controllers\Api\V1\PublicImpactController;
 use App\Http\Controllers\Api\V1\PublicApplicationController;
 use App\Http\Controllers\Api\V1\PublicApplicationTrackingController;
+use App\Http\Controllers\Api\V1\PublicDonationController;
+use App\Http\Controllers\Api\V1\PublicImpactController;
 use App\Http\Controllers\Api\V1\PublicLookupController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\SchoolController;
-use App\Http\Controllers\Api\V1\SponsorshipController;
 use App\Http\Controllers\Api\V1\SocialiteController;
-use App\Http\Controllers\Api\V1\ContactMessageDraftAttachmentController;
+use App\Http\Controllers\Api\V1\SponsorshipController;
 use App\Http\Controllers\Api\V1\UserManagementController;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Support\Facades\Route;
@@ -75,13 +75,16 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         ->middleware([SetLocale::class, 'throttle:20,1'])
         ->name('public.lookups.index');
     Route::get('public/blog/options', [BlogPostController::class, 'publicOptions'])
-        ->middleware([SetLocale::class, 'throttle:30,1'])
+        ->middleware([SetLocale::class, 'throttle:public-blog'])
         ->name('public.blog.options');
+    Route::get('public/blog/sitemap', [BlogPostController::class, 'publicSitemap'])
+        ->middleware([SetLocale::class, 'throttle:public-blog'])
+        ->name('public.blog.sitemap');
     Route::get('public/blog-posts', [BlogPostController::class, 'publicIndex'])
-        ->middleware([SetLocale::class, 'throttle:30,1'])
+        ->middleware([SetLocale::class, 'throttle:public-blog'])
         ->name('public.blog-posts.index');
     Route::get('public/blog-posts/{slug}', [BlogPostController::class, 'publicShow'])
-        ->middleware([SetLocale::class, 'throttle:30,1'])
+        ->middleware([SetLocale::class, 'throttle:public-blog'])
         ->name('public.blog-posts.show');
     Route::get('public/applications/track', [PublicApplicationTrackingController::class, 'show'])
         ->middleware([SetLocale::class, 'throttle:20,1'])
@@ -106,11 +109,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('{token}/pdf', [PublicApplicationController::class, 'generatePdf'])
             ->middleware([SetLocale::class, 'throttle:10,1'])
             ->name('pdf');
-            
+
         Route::post('preview-pdf', [PublicApplicationController::class, 'previewPdf'])
             ->middleware([SetLocale::class, 'throttle:10,1'])
             ->name('preview.pdf');
-            
+
         // Legacy single-payload endpoint (optional, might remove later if front-end completely migrated)
         Route::post('/', [PublicApplicationController::class, 'store'])
             ->middleware([SetLocale::class, 'throttle:5,1'])
@@ -210,6 +213,22 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('reports/generate', [ReportController::class, 'generate'])
             ->middleware('can:reports.view')
             ->name('reports.generate');
+
+        Route::get('reports/requests/{reportRequest}', [ReportController::class, 'showRequest'])
+            ->middleware('can:reports.view')
+            ->name('reports.requests.show');
+
+        Route::get('reports/snapshots', [ReportController::class, 'snapshots'])
+            ->middleware('can:reports.view')
+            ->name('reports.snapshots.index');
+
+        Route::get('reports/snapshots/{reportSnapshot}', [ReportController::class, 'showSnapshot'])
+            ->middleware('can:reports.view')
+            ->name('reports.snapshots.show');
+
+        Route::get('reports/snapshots/{reportSnapshot}/export', [ReportController::class, 'export'])
+            ->middleware(['can:reports.view', 'throttle:30,1'])
+            ->name('reports.snapshots.export');
 
         Route::get('users/access-options', [UserManagementController::class, 'accessOptions'])
             ->middleware('can:users.view')

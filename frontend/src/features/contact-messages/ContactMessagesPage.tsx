@@ -112,7 +112,11 @@ export function ContactMessagesPage() {
         }
       />
 
-      <ContactMessageSummaryCards summary={messagesQuery.data?.summary} copy={copy} />
+      <ContactMessageSummaryCards
+        summary={messagesQuery.data?.summary}
+        copy={copy}
+        locale={activeLocale}
+      />
 
       <ContactMessageFilters
         copy={copy}

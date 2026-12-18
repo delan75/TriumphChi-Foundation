@@ -5,6 +5,7 @@ export function slugify(text: string): string {
     .replace(/[\u0300-\u036f]/g, '') // remove all previously split accents
     .toLowerCase()
     .trim()
-    .replace(/[^a-z0-9 ]/g, '') // remove all chars not letters, numbers and spaces (to be replaced)
-    .replace(/\s+/g, '-'); // separator
+    .replace(/[^a-z0-9\s-]/g, '') // keep letters, numbers, spaces and hyphens
+    .replace(/[\s-]+/g, '-') // one hyphen between words
+    .replace(/^-+|-+$/g, '');
 }

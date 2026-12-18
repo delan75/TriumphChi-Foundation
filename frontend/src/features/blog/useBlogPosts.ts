@@ -84,7 +84,8 @@ export function useDeleteBlogPost() {
 
   return useMutation({
     mutationFn: apiDeleteBlogPost,
-    onSuccess: () => {
+    onSuccess: (_, uuid) => {
+      queryClient.removeQueries({ queryKey: ['blog-post', uuid] });
       void queryClient.invalidateQueries({ queryKey: ['blog-posts'] });
       void queryClient.invalidateQueries({ queryKey: ['blog-options'] });
     },

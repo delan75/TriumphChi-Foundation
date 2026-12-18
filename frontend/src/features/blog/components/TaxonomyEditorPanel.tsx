@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { DashboardPanel } from '../../../components/staff/DashboardPanel';
 import type { BlogCategoryRecord, BlogTagRecord, LocalizedText } from '../../../lib/api';
 import { slugify } from '../../../lib/slugify';
+import type { BlogCopy } from '../blogContent';
 
 type LocaleKey = 'en' | 'fr';
 
@@ -10,7 +11,8 @@ const emptyLocalized: LocalizedText = { en: '', fr: '' };
 type TaxonomyItem = BlogCategoryRecord | BlogTagRecord;
 
 interface TaxonomyEditorPanelProps {
-  title: string;
+  copy: BlogCopy;
+  kind: 'category' | 'tag';
   mode: 'create' | 'edit';
   item: TaxonomyItem | null;
   isWorking: boolean;
@@ -21,7 +23,8 @@ interface TaxonomyEditorPanelProps {
 }
 
 export function TaxonomyEditorPanel({
-  title,
+  copy,
+  kind,
   mode,
   item,
   isWorking,
@@ -72,13 +75,13 @@ export function TaxonomyEditorPanel({
                 : 'text-ink-500 hover:text-ink-900'
             }`}
           >
-            {locale === 'en' ? 'English' : 'French'}
+            {locale === 'en' ? copy.form.english : copy.form.french}
           </button>
         ))}
       </div>
 
       <TextInput
-        label="Name"
+        label={copy.taxonomy.name}
         value={name[activeLocale] ?? ''}
         required={activeLocale === 'en'}
         onChange={(value) => {
@@ -89,7 +92,7 @@ export function TaxonomyEditorPanel({
         }}
       />
       <TextInput
-        label="Slug"
+        label={copy.taxonomy.slug}
         value={slug[activeLocale] ?? ''}
         onChange={(value) => {
           setAutoSlug((current) => ({ ...current, [activeLocale]: false }));
@@ -103,14 +106,14 @@ export function TaxonomyEditorPanel({
           onClick={onClose}
           className="focus-ring min-h-11 rounded-md border border-ink-200 px-4 text-sm font-black text-ink-700 transition hover:bg-ink-50"
         >
-          Cancel
+          {copy.cancel}
         </button>
         <button
           type="submit"
           disabled={isWorking}
           className="focus-ring min-h-11 rounded-md bg-foundation-600 px-4 text-sm font-black text-white transition hover:bg-foundation-900 disabled:opacity-50"
         >
-          {isWorking ? 'Saving...' : 'Save'}
+          {isWorking ? copy.saving : copy.taxonomy.save}
         </button>
       </div>
     </form>
@@ -122,13 +125,25 @@ export function TaxonomyEditorPanel({
 
   return (
     <DashboardPanel
-      title={mode === 'create' ? `Create ${title}` : `Edit ${title}`}
+      title={taxonomyHeading(copy, kind, mode)}
       className="min-w-0"
       bodyClassName="min-w-0"
     >
       {form}
     </DashboardPanel>
   );
+}
+
+export function taxonomyHeading(
+  copy: BlogCopy,
+  kind: 'category' | 'tag',
+  mode: 'create' | 'edit',
+): string {
+  if (kind === 'category') {
+    return mode === 'create' ? copy.taxonomy.createCategory : copy.taxonomy.editCategory;
+  }
+
+  return mode === 'create' ? copy.taxonomy.createTag : copy.taxonomy.editTag;
 }
 
 function TextInput({

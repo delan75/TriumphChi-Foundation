@@ -1,5 +1,6 @@
 import { BarChart3 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { KpiGrid } from '../../../components/staff/KpiCard';
 import { cn } from '../../../components/ui/cn';
 import type { DashboardMonthlyActivityPoint } from '../../../lib/api';
 import type { Locale } from '../../../lib/i18n';
@@ -90,7 +91,7 @@ export function MonthlyOperationsChart({
 
       {points.length && maxValue > 0 ? (
         <>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <KpiGrid className="mt-5">
             <SummaryBox
               label={metricLabel(copy, metric, displayCurrency)}
               value={formatValue(total, metric, locale, displayCurrency)}
@@ -103,7 +104,7 @@ export function MonthlyOperationsChart({
                   : '-'
               }
             />
-          </div>
+          </KpiGrid>
           {activePoint ? (
             <div className="mt-4 rounded-md border border-foundation-100 bg-foundation-50/70 p-4 shadow-xs transition duration-200">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -115,7 +116,7 @@ export function MonthlyOperationsChart({
                     {formatValue(activePoint[metric], metric, locale, displayCurrency)}
                   </p>
                 </div>
-                <dl className="grid gap-2 text-sm sm:min-w-72 sm:grid-cols-3">
+                <dl className="grid grid-cols-1 gap-2 text-sm xs:grid-cols-2 sm:min-w-72 sm:grid-cols-3">
                   <MiniStat
                     label={
                       displayCurrency
@@ -233,18 +234,18 @@ function MetricButton({
 
 function SummaryBox({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-ink-100 bg-ink-50/60 p-3">
-      <p className="text-xs font-bold uppercase text-ink-500">{label}</p>
-      <p className="mt-1 text-lg font-black text-ink-950">{value}</p>
+    <div className="min-w-0 rounded-md border border-ink-100 bg-ink-50/60 p-3">
+      <p className="text-xs font-bold uppercase text-ink-500 wrap-break-word">{label}</p>
+      <p className="mt-1 text-base font-black text-ink-950 wrap-break-word sm:text-lg">{value}</p>
     </div>
   );
 }
 
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <dt className="text-[11px] font-bold uppercase text-ink-500">{label}</dt>
-      <dd className="mt-1 font-black text-ink-950">{value}</dd>
+    <div className="min-w-0">
+      <dt className="text-[11px] font-bold uppercase text-ink-500 wrap-break-word">{label}</dt>
+      <dd className="mt-1 font-black text-ink-950 wrap-anywhere">{value}</dd>
     </div>
   );
 }

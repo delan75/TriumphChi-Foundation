@@ -20,6 +20,9 @@
   --color-support-red: #b91c1c;
 
   --shadow-focus: 0 0 0 3px rgba(22, 138, 106, 0.25);
+
+  /* Standard phones start at 360px; below it (very small screens) KPI cards take a full row. */
+  --breakpoint-xs: 22.5rem;
 }
 
 /*

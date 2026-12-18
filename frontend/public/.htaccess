@@ -1,0 +1,38 @@
+# Rules for the React build on LiteSpeed/Apache (cPanel). The deploy pipeline
+# publishes this file with every release; edit it here, not on the server.
+
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+
+    # Existing files and directories (bundles, icons, llms.txt, .well-known,
+    # AutoSSL challenges) are served as they are.
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # A missing bundle is a 404, never the app shell served as JavaScript.
+    RewriteRule ^assets/ - [R=404,L]
+
+    # Blog articles carry their own title, description and image for link
+    # previews and crawlers; blog-share.php adds them to the app shell. It also
+    # answers the blog sitemap.
+    RewriteRule ^(en|fr)/blog/([A-Za-z0-9-]{1,180})/?$ blog-share.php?locale=$1&slug=$2 [L,QSA]
+    RewriteRule ^blog-sitemap\.xml$ blog-share.php?sitemap=1 [L]
+
+    # Everything else is a client-side route.
+    RewriteRule ^ index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    # Browsers revalidate the entry HTML so a release is picked up at once;
+    # the hashed bundles it references never change.
+    <FilesMatch "^index\.html$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>
